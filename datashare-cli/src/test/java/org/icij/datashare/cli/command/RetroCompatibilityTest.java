@@ -541,4 +541,18 @@ public class RetroCompatibilityTest {
         Properties picocli = parseNew("--temporalNamespace", "my-ns", "app", "start");
         assertPropertyEqual(legacy, picocli, "temporalNamespace");
     }
+
+    @Test
+    public void test_parity_task_manager() {
+        Properties legacy = parseLegacy("--taskManager", "TEMPORAL");
+        Properties picocli = parseNew("app", "start", "--taskManager", "TEMPORAL");
+        assertPropertyEqual(legacy, picocli, "taskManager");
+    }
+
+    @Test
+    public void test_parity_batch_queue_type_alias() {
+        Properties legacy = parseLegacy("--batchQueueType", "REDIS");
+        Properties picocli = parseNew("app", "start", "--batchQueueType", "REDIS");
+        assertPropertyEqual(legacy, picocli, "taskManager");
+    }
 }

@@ -513,4 +513,24 @@ public class DatashareCliTest {
         Properties properties = cli.asProperties(cli.createParser().parse(), null);
         assertThat(properties.containsKey("ocrPageSegMode")).isFalse();
     }
+
+    @Test
+    public void test_task_manager_opt() {
+        cli.parseArguments(new String[] {"--taskManager=TEMPORAL"});
+        assertThat(cli.properties).includes(entry("taskManager", "TEMPORAL"));
+    }
+
+    @Test
+    public void test_batch_queue_type_alias_writes_the_task_manager_key() {
+        cli.parseArguments(new String[] {"--batchQueueType=REDIS"});
+        assertThat(cli.properties).includes(entry("taskManager", "REDIS"));
+        assertThat(cli.properties.containsKey("batchQueueType")).isFalse();
+    }
+
+    @Test
+    public void test_task_manager_has_no_cli_default() {
+        // a default here would hide a legacy batchQueueType coming from a settings file or a DS_DOCKER_* var
+        cli.parseArguments(new String[] {""});
+        assertThat(cli.properties.containsKey("taskManager")).isFalse();
+    }
 }
