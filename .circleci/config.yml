@@ -456,7 +456,7 @@ jobs:
           command: curl --retry 20 --retry-delay 5 --retry-all-errors 'http://localhost:8080/api/status'
       - run:
           name: Generate openAPI json file
-          command: curl -s http://localhost:8080/api/openapi | jq > datashare_openapi.json
+          command: curl -sf --retry 10 --retry-delay 2 --retry-all-errors http://localhost:8080/api/openapi | jq > datashare_openapi.json
       - persist_to_workspace:
           root: /tmp/datashare
           paths:
