@@ -60,6 +60,7 @@ public class WebApp {
         }
 
         String host = resolveBindHost(mode);
+        warnIfNotLocalhost(host, mode);
         int port = parseInt(mode.properties().getProperty(PropertiesProvider.TCP_LISTEN_PORT_OPT));
         LOGGER.info("binding HTTP server to {}:{}", host, port);
         new BindableWebServer(host, maxBodyBytes).withThreadCount(10).withSelectThreads(2).withWebSocketThreads(1)
@@ -95,6 +96,14 @@ public class WebApp {
             projectAdminService.backfillWideAdminInventories();
         } catch (RuntimeException e) {
             LOGGER.error("cannot backfill wide admins' project inventories", e);
+        }
+    }
+
+    private static void warnIfNotLocalhost(String host, CommonMode mode) {
+        if (Mode.valueOf(mode.properties().getProperty("mode")).isLocal() &&
+            ("0.0.0.0".equals(host) || "[::]".equals(host))) {
+            LOGGER.warn("Binding to 0.0.0.0 or [::] can expose datashare to the entire local network " +
+                        "accessible from outside this computer");
         }
     }
 
