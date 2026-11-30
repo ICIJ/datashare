@@ -228,10 +228,9 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
     }
 
     public boolean shouldRunWorker() {
-        boolean batchQueueType =
-                getQueueType(propertiesProvider, BATCH_QUEUE_TYPE_OPT, DEFAULT_BATCH_QUEUE_TYPE).equals(TEMPORAL);
+        boolean isTemporal = getTaskManagerType().equals(TEMPORAL);
         return (CommonMode.getMode(this.properties()) == Mode.EMBEDDED || getMode() == Mode.LOCAL) &&
-               (properties().containsValue(QueueType.AMQP.name()) || batchQueueType);
+               (properties().containsValue(QueueType.AMQP.name()) || isTemporal);
     }
 
     int getTaskWorkersNb() {
@@ -250,8 +249,7 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
     }
 
     public void runWorkers() {
-        QueueType batchQueueType = getQueueType(propertiesProvider, BATCH_QUEUE_TYPE_OPT, DEFAULT_BATCH_QUEUE_TYPE);
-        if (batchQueueType.equals(TEMPORAL)) {
+        if (getTaskManagerType().equals(TEMPORAL)) {
             runTemporalWorkers();
         } else {
             runTaskWorkerLoop();
@@ -264,8 +262,8 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
         bind(StatusCidrFilter.class).asEagerSingleton();
         install(new FactoryModuleBuilder().build(DatashareTaskFactory.class));
 
-        QueueType batchQueueType = getQueueType(propertiesProvider, BATCH_QUEUE_TYPE_OPT, DEFAULT_BATCH_QUEUE_TYPE);
-        switch (batchQueueType) {
+        QueueType taskManagerType = getTaskManagerType();
+        switch (taskManagerType) {
             case REDIS:
                 bind(TaskManager.class).to(TaskManagerRedis.class);
                 bind(TaskModifier.class).to(TaskSupplierRedis.class);
@@ -285,7 +283,7 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
                 bind(TaskSupplier.class).to(TaskManagerMemory.class);
         }
         bind(PipelineExecutor.class).to(
-                batchQueueType == TEMPORAL ? TemporalPipelineExecutor.class : QueuePipelineExecutor.class);
+                taskManagerType == TEMPORAL ? TemporalPipelineExecutor.class : QueuePipelineExecutor.class);
     }
 
     @Provides
@@ -564,7 +562,7 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
                                        DocumentCollectionFactory<Path> collectionFactory) {
         StageRegistry registry = new StageRegistry().register(new LanguageStage(indexer, languageGuesser)).register(
                                                             new IndexStage(indexer, languageGuesser, Extractor::new,
-                                                                           reportMapFactory(getCurrentBatchQueueType(), collectionFactory)))
+                                                                           reportMapFactory(getTaskManagerType(), collectionFactory)))
                                                     .register(new ScanStage(DataDirVerifier.from(propertiesProvider)))
                                                     .register(new NlpStage(indexer, pipelineRegistry))
                                                     .register(new CategorizeStage(indexer))
@@ -575,7 +573,7 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
                         new ScanIndexStage(indexer, collectionFactory::createMap));
         // queue side only: a context per batch (the Temporal activity) could only deduplicate inside one batch, so a
         // run that names the stage fails there instead of passing duplicates on in silence
-        if (getCurrentBatchQueueType() != TEMPORAL) {
+        if (getTaskManagerType() != TEMPORAL) {
             registry.register(new DeduplicateStage());
         }
         return registry;
@@ -778,9 +776,9 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
         return Mode.valueOf(ofNullable(properties).orElse(new Properties()).getProperty(MODE_OPT));
     }
 
-    static Function<String, ReportMap> reportMapFactory(QueueType batchQueueType,
+    static Function<String, ReportMap> reportMapFactory(QueueType taskManagerType,
                                                         DocumentCollectionFactory<?> collectionFactory) {
-        return batchQueueType == TEMPORAL ? null : collectionFactory::createMap;
+        return taskManagerType == TEMPORAL ? null : collectionFactory::createMap;
     }
 
     public boolean waitForWorkers(long value, TimeUnit timeUnit) throws InterruptedException {
@@ -793,8 +791,17 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
                                                        .orElse(defaultQueueType.name()).toUpperCase());
     }
 
-    public QueueType getCurrentBatchQueueType() {
-        return getQueueType(propertiesProvider, BATCH_QUEUE_TYPE_OPT, DEFAULT_BATCH_QUEUE_TYPE);
+    /**
+     * The task manager to use: {@code taskManager}, else the deprecated {@code batchQueueType} that settings files
+     * and DS_DOCKER_* variables may still carry, else {@code DEFAULT_TASK_MANAGER}.
+     */
+    public QueueType getTaskManagerType() {
+        return getTaskManagerType(propertiesProvider);
+    }
+
+    static QueueType getTaskManagerType(PropertiesProvider properties) {
+        QueueType legacyOrDefault = getQueueType(properties, BATCH_QUEUE_TYPE_OPT, DEFAULT_TASK_MANAGER);
+        return getQueueType(properties, TASK_MANAGER_OPT, legacyOrDefault);
     }
 
     public void addCloseable(Closeable client) {

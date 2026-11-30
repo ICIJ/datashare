@@ -39,6 +39,7 @@ public final class DatashareCliOptions {
     public static final String BATCH_DOWNLOAD_SCROLL_DURATION_OPT = "batchDownloadScroll";
     public static final String BATCH_DOWNLOAD_SCROLL_SIZE_OPT = "batchDownloadScrollSize";
     public static final String BATCH_DOWNLOAD_ZIP_TTL_OPT = "batchDownloadTimeToLive";
+    /* Former name of {@link #TASK_MANAGER_OPT}: still accepted as an alias, never written as a property key by the CLI. */
     public static final String BATCH_QUEUE_TYPE_OPT = "batchQueueType";
     public static final String BATCH_SEARCH_MAX_TIME_OPT = "batchSearchMaxTimeSeconds";
     public static final String BATCH_SEARCH_SCROLL_DURATION_OPT = "batchSearchScroll";
@@ -166,6 +167,7 @@ public final class DatashareCliOptions {
     public static final String MAPPING_FILE_DESC =
             "JSON extraction mapping the ENTITIES stage saves, then runs. A mapping is immutable: its id must be " +
             "new in the project, or name the very same mapping, so a failed run can be retried with the same command.";
+    public static final String TASK_MANAGER_OPT = "taskManager";
     public static final String TASK_ROUTING_STRATEGY_OPT = "taskRoutingStrategy";
     public static final String TASK_ROUTING_KEY_OPT = "taskRoutingKey";
     public static final String OAUTH_USER_PROJECTS_KEY_OPT = "oauthUserProjectsAttribute";
@@ -244,7 +246,7 @@ public final class DatashareCliOptions {
     public static final String DEFAULT_DATA_DIR =
             Paths.get(System.getProperty("user.home")).resolve("Datashare").toString();
     public static final Mode DEFAULT_MODE = Mode.LOCAL;
-    public static final QueueType DEFAULT_BATCH_QUEUE_TYPE = QueueType.MEMORY;
+    public static final QueueType DEFAULT_TASK_MANAGER = QueueType.MEMORY;
     public static final QueueType DEFAULT_BUS_TYPE = QueueType.MEMORY;
     public static final QueueType DEFAULT_QUEUE_TYPE = QueueType.MEMORY;
     public static final QueueType DEFAULT_SESSION_STORE_TYPE = QueueType.MEMORY;
@@ -305,7 +307,8 @@ public final class DatashareCliOptions {
     public static final int DEFAULT_POLICY_RELOAD_INTERVAL = 30_000;
     public static final int DEFAULT_ELASTICSEARCH_MAX_IDLE_CONNECTION_TIME = 349000;
     // A list of aliases for retro-compatibility when an option changed
-    public static final Map<String, String> OPT_ALIASES = Map.ofEntries(Map.entry(PORT_OPT, TCP_LISTEN_PORT_OPT));
+    public static final Map<String, String> OPT_ALIASES =
+            Map.ofEntries(Map.entry(PORT_OPT, TCP_LISTEN_PORT_OPT), Map.entry(BATCH_QUEUE_TYPE_OPT, TASK_MANAGER_OPT));
 
     static void bindHost(OptionParser parser) {
         parser.acceptsAll(asList(BIND_HOST_ABBR_OPT, BIND_HOST_OPT),
@@ -849,9 +852,12 @@ public final class DatashareCliOptions {
               .withRequiredArg().ofType(String.class);
     }
 
-    public static void batchQueueType(OptionParser parser) {
-        parser.acceptsAll(singletonList(BATCH_QUEUE_TYPE_OPT), "").withRequiredArg().ofType(QueueType.class)
-              .defaultsTo(DEFAULT_BATCH_QUEUE_TYPE);
+    // No defaultsTo on purpose: CommonMode applies DEFAULT_TASK_MANAGER, so that a legacy batchQueueType
+    // coming from a settings file or a DS_DOCKER_* var is not hidden behind a default written here.
+    public static void taskManager(OptionParser parser) {
+        parser.acceptsAll(List.of(TASK_MANAGER_OPT, BATCH_QUEUE_TYPE_OPT),
+                          "Task manager type: MEMORY, REDIS, AMQP or TEMPORAL (default MEMORY). --batchQueueType is a deprecated alias")
+              .withRequiredArg().ofType(QueueType.class);
     }
 
     public static void batchDownloadTimeToLive(OptionParser parser) {

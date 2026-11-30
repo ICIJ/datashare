@@ -346,4 +346,33 @@ public class CommonModeTest {
             }
         }
     }
+
+    @Test
+    public void test_task_manager_defaults_to_memory() {
+        assertThat(CommonMode.getTaskManagerType(new PropertiesProvider(new Properties()))).isEqualTo(QueueType.MEMORY);
+    }
+
+    @Test
+    public void test_task_manager_property_selects_the_task_manager() {
+        Properties props = new Properties() {{ put("taskManager", "REDIS"); }};
+
+        assertThat(CommonMode.getTaskManagerType(new PropertiesProvider(props))).isEqualTo(QueueType.REDIS);
+    }
+
+    @Test
+    public void test_legacy_batch_queue_type_property_still_selects_the_task_manager() {
+        Properties props = new Properties() {{ put("batchQueueType", "REDIS"); }};
+
+        assertThat(CommonMode.getTaskManagerType(new PropertiesProvider(props))).isEqualTo(QueueType.REDIS);
+    }
+
+    @Test
+    public void test_task_manager_property_wins_over_the_legacy_batch_queue_type() {
+        Properties props = new Properties() {{
+            put("taskManager", "REDIS");
+            put("batchQueueType", "AMQP");
+        }};
+
+        assertThat(CommonMode.getTaskManagerType(new PropertiesProvider(props))).isEqualTo(QueueType.REDIS);
+    }
 }

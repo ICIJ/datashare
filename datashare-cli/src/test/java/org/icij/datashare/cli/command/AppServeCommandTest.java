@@ -63,4 +63,24 @@ public class AppServeCommandTest extends AbstractDatashareCommandTest {
         Properties props = parse("--temporalNamespace", "my-ns", "app", "start");
         assertThat(props).includes(entry("temporalNamespace", "my-ns"));
     }
+
+    @Test
+    public void test_app_serve_with_task_manager() {
+        Properties props = parse("--taskManager", "TEMPORAL", "app", "start");
+        assertThat(props).includes(entry("taskManager", "TEMPORAL"));
+    }
+
+    @Test
+    public void test_app_serve_batch_queue_type_alias_writes_the_task_manager_key() {
+        Properties props = parse("--batchQueueType", "REDIS", "app", "start");
+        assertThat(props).includes(entry("taskManager", "REDIS"));
+        assertThat(props.containsKey("batchQueueType")).isFalse();
+    }
+
+    @Test
+    public void test_app_serve_task_manager_has_no_cli_default() {
+        // a default here would hide a legacy batchQueueType coming from a settings file or a DS_DOCKER_* var
+        Properties props = parse("app", "start");
+        assertThat(props.containsKey("taskManager")).isFalse();
+    }
 }
