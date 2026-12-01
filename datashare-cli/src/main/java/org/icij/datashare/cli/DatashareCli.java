@@ -162,7 +162,7 @@ public class DatashareCli {
         DatashareCliOptions.embeddedDocumentDownloadMaxSize(parser);
         DatashareCliOptions.batchSearchMaxTime(parser);
         DatashareCliOptions.batchThrottle(parser);
-        DatashareCliOptions.batchQueueType(parser);
+        DatashareCliOptions.taskManager(parser);
         DatashareCliOptions.sessionStoreType(parser);
         DatashareCliOptions.sessionStoreMaxSize(parser);
         DatashareCliOptions.batchDownloadTimeToLive(parser);
