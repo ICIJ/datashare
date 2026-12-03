@@ -585,6 +585,12 @@ public class JooqRepository implements Repository {
     }
 
     @Override
+    public boolean setProjectMcpReadable(String projectId, boolean mcpReadable) {
+        return using(connectionProvider, dialect).update(PROJECT).set(PROJECT.MCP_READABLE, mcpReadable)
+                                                 .where(PROJECT.ID.eq(projectId)).execute() > 0;
+    }
+
+    @Override
     public boolean save(Project project) {
         LocalDateTime projectCreationDate = project.creationDate == null ? null :
                                             LocalDateTime.ofInstant(project.creationDate.toInstant(), ZoneOffset.UTC);
@@ -772,7 +778,8 @@ public class JooqRepository implements Repository {
 
         return new Project(record.getId(), record.getLabel(), record.getDescription(), Paths.get(record.getPath()),
                            record.getSourceUrl(), record.getMaintainerName(), record.getPublisherName(),
-                           record.getLogoUrl(), record.getAllowFromMask(), projectCreationDate, projectUpdateDate);
+                           record.getLogoUrl(), record.getAllowFromMask(), projectCreationDate,
+                           projectUpdateDate).withMcpReadable(record.getMcpReadable());
     }
 
     private DocumentUserRecommendation createDocumentUserRecommendationFrom(Record record) {

@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 import static com.fasterxml.jackson.annotation.JsonCreator.Mode.DELEGATING;
 import static com.fasterxml.jackson.annotation.JsonCreator.Mode.PROPERTIES;
+import static com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY;
 
 public class Project extends ProjectProxy {
     private static final long serialVersionUID = 2568979856231459L;
@@ -38,6 +39,12 @@ public class Project extends ProjectProxy {
     public final String sourceUrl;
     public final Date creationDate;
     public final Date updateDate;
+    /**
+     * Whether the MCP endpoint may reach this project: open until a project admin closes it. Read-only for
+     * Jackson, because the web client sends whole projects back on PUT and must not be able to flip it.
+     */
+    @JsonProperty(access = READ_ONLY)
+    public final boolean mcpReadable;
 
     @JsonCreator(mode = DELEGATING)
     public Project(String name) {
@@ -62,7 +69,15 @@ public class Project extends ProjectProxy {
     public Project(String name, String label, String description, Path sourcePath, String sourceUrl,
                    String maintainerName, String publisherName, String logoUrl, String allowFromMask, Date creationDate,
                    Date updateDate) {
+        this(name, label, description, sourcePath, sourceUrl, maintainerName, publisherName, logoUrl, allowFromMask,
+             creationDate, updateDate, true);
+    }
+
+    private Project(String name, String label, String description, Path sourcePath, String sourceUrl,
+                    String maintainerName, String publisherName, String logoUrl, String allowFromMask,
+                    Date creationDate, Date updateDate, boolean mcpReadable) {
         super(name);
+        this.mcpReadable = mcpReadable;
         this.label = label;
         this.description = description;
         this.sourcePath = sourcePath;
@@ -78,6 +93,11 @@ public class Project extends ProjectProxy {
 
     public Project(String name, String allowFromMask) {
         this(name, Paths.get("/vault").resolve(name), allowFromMask);
+    }
+
+    public Project withMcpReadable(boolean mcpReadable) {
+        return new Project(name, label, description, sourcePath, sourceUrl, maintainerName, publisherName, logoUrl,
+                           allowFromMask, creationDate, updateDate, mcpReadable);
     }
 
     public boolean isAllowed(final InetSocketAddress socketAddress) {
