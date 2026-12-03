@@ -34,6 +34,7 @@ import static org.fest.assertions.Assertions.assertThat;
 import static org.icij.datashare.text.Project.project;
 import static org.icij.datashare.user.User.localUser;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -552,6 +553,129 @@ public class ProjectResourceTest extends AbstractProdWebServerTest {
 
         String body = "{ \"name\": \"foo\", \"sourcePath\": \"/my-dir/foo\"}";
         put("/api/project/foo", body).withPreemptiveAuthentication("jane", "pass").should().respond(404).contain("Project not found");
+    }
+
+    private void configureServerModeAs(User user) {
+        PropertiesProvider serverMode = new PropertiesProvider(new HashMap<>() {{
+            put("mode", Mode.SERVER.name());
+            put("dataDir", "/my-dir");
+        }});
+        ProjectResource projectResource = new ProjectResource(repository, indexer, taskManager, serverMode, projectAdminService);
+        PolicyAnnotation policyAnnotation = new PolicyAnnotation(authorizer);
+
+        configure(routes -> {
+            BasicAuthFilter basicAuthFilter = new BasicAuthFilter("/", "icij", DatashareUser.singleUser(user));
+            routes.filter(basicAuthFilter).registerAroundAnnotation(Policy.class, policyAnnotation).add(projectResource);
+        });
+    }
+
+    @Test
+    public void test_patch_mcp_opens_the_project_for_its_project_admin() {
+        configureServerModeAs(mockUser("john", "foo", Role.PROJECT_ADMIN));
+        when(repository.getProjects(any())).thenReturn(List.of(new Project("foo")));
+        when(repository.setProjectMcpReadable("foo", true)).thenReturn(true);
+
+        patch("/api/project/foo/mcp", "{\"mcpReadable\": true}").withPreemptiveAuthentication("john", "pass")
+                .should().respond(200).contain("\"name\":\"foo\"").contain("\"mcpReadable\":true");
+
+        verify(repository).setProjectMcpReadable("foo", true);
+    }
+
+    @Test
+    public void test_patch_mcp_closes_the_project_and_answers_with_the_new_state() {
+        configureServerModeAs(mockUser("john", "foo", Role.PROJECT_ADMIN));
+        // the project read before the change is still open: the answer must show the state just written
+        when(repository.getProjects(any())).thenReturn(List.of(new Project("foo").withMcpReadable(true)));
+        when(repository.setProjectMcpReadable("foo", false)).thenReturn(true);
+
+        patch("/api/project/foo/mcp", "{\"mcpReadable\": false}").withPreemptiveAuthentication("john", "pass")
+                .should().respond(200).contain("\"mcpReadable\":false");
+
+        verify(repository).setProjectMcpReadable("foo", false);
+    }
+
+    @Test
+    public void test_patch_mcp_is_forbidden_below_project_admin() {
+        configureServerModeAs(mockUser("elios", "foo", Role.PROJECT_EDITOR));
+        when(repository.getProjects(any())).thenReturn(List.of(new Project("foo")));
+
+        patch("/api/project/foo/mcp", "{\"mcpReadable\": true}").withPreemptiveAuthentication("elios", "pass")
+                .should().respond(403);
+
+        verify(repository, never()).setProjectMcpReadable(any(), anyBoolean());
+    }
+
+    @Test
+    public void test_patch_mcp_is_forbidden_for_the_project_admin_of_another_project() {
+        configureServerModeAs(mockUser("john", "bar", Role.PROJECT_ADMIN));
+        when(repository.getProjects(any())).thenReturn(List.of(new Project("foo")));
+
+        patch("/api/project/foo/mcp", "{\"mcpReadable\": true}").withPreemptiveAuthentication("john", "pass")
+                .should().respond(403);
+
+        verify(repository, never()).setProjectMcpReadable(any(), anyBoolean());
+    }
+
+    @Test
+    public void test_patch_mcp_still_requires_user_access_to_the_project() {
+        // jane is INSTANCE_ADMIN so the policy passes, but she is not granted foo
+        DatashareUser jane = new DatashareUser(localUser("jane"));
+        authorizer.addRoleForUserInInstance(jane, Role.INSTANCE_ADMIN);
+        configureServerModeAs(jane);
+        when(repository.getProjects(any())).thenReturn(new ArrayList<>());
+
+        patch("/api/project/foo/mcp", "{\"mcpReadable\": true}").withPreemptiveAuthentication("jane", "pass")
+                .should().respond(404);
+
+        verify(repository, never()).setProjectMcpReadable(any(), anyBoolean());
+    }
+
+    @Test
+    public void test_patch_mcp_returns_404_when_the_project_row_is_gone_by_the_time_of_the_write() {
+        configureServerModeAs(mockUser("john", "foo", Role.PROJECT_ADMIN));
+        when(repository.getProjects(any())).thenReturn(List.of(new Project("foo")));
+        when(repository.setProjectMcpReadable("foo", true)).thenReturn(false);
+
+        patch("/api/project/foo/mcp", "{\"mcpReadable\": true}").withPreemptiveAuthentication("john", "pass")
+                .should().respond(404);
+
+        // without the write attempt, the 404 would only be the missing route
+        verify(repository).setProjectMcpReadable("foo", true);
+    }
+
+    @Test
+    public void test_patch_mcp_returns_400_when_the_flag_is_missing() {
+        configureServerModeAs(mockUser("john", "foo", Role.PROJECT_ADMIN));
+        when(repository.getProjects(any())).thenReturn(List.of(new Project("foo")));
+
+        patch("/api/project/foo/mcp", "{}").withPreemptiveAuthentication("john", "pass")
+                .should().respond(400).contain("mcpReadable");
+
+        verify(repository, never()).setProjectMcpReadable(any(), anyBoolean());
+    }
+
+    @Test
+    public void test_patch_mcp_returns_400_when_the_body_is_not_json() {
+        configureServerModeAs(mockUser("john", "foo", Role.PROJECT_ADMIN));
+        when(repository.getProjects(any())).thenReturn(List.of(new Project("foo")));
+
+        patch("/api/project/foo/mcp", "not json").withPreemptiveAuthentication("john", "pass")
+                .should().respond(400);
+
+        verify(repository, never()).setProjectMcpReadable(any(), anyBoolean());
+    }
+
+    @Test
+    public void test_patch_mcp_in_local_mode_needs_no_policy() {
+        when(repository.getProjects(any())).thenReturn(List.of(new Project("foo")));
+        when(repository.setProjectMcpReadable("foo", true)).thenReturn(true);
+
+        patch("/api/project/foo/mcp", "{\"mcpReadable\": true}").should().respond(200).contain("\"mcpReadable\":true");
+    }
+
+    @Test
+    public void test_options_on_the_mcp_route_announces_patch_for_the_browser_preflight() {
+        options("/api/project/foo/mcp").should().respond(200).haveHeader("Access-Control-Allow-Methods", "OPTIONS, PATCH");
     }
 
     @Test
