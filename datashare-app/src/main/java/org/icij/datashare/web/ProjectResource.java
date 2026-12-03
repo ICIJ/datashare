@@ -47,6 +47,7 @@ import static org.icij.datashare.text.Project.isAllowed;
 @Singleton
 @Prefix("/api/project")
 public class ProjectResource {
+    private static final Logger LOGGER = LoggerFactory.getLogger(ProjectResource.class);
     private static final String NAME_ERROR = "`name` must match " + Project.NAME_REGEX;
     private final Repository repository;
     private final Indexer indexer;
@@ -205,7 +206,7 @@ public class ProjectResource {
             // only reached when another request deletes, between both reads, a project whose name a cleanup refuses
             return PayloadFormatter.error(e.getMessage(), HttpStatus.BAD_REQUEST);
         }
-        LoggerFactory.getLogger(getClass()).info("Deleted project {}: {}", id, deleted);
+        LOGGER.info("Deleted project {}: {}", id, deleted);
         if (!deleted.dbDeleted() || !deleted.indexDeleted() || !deleted.casbinDeleted() ||
             !deleted.inventoryDeleted() || !deleted.tasksDeleted()) {
             return PayloadFormatter.error("Unable to delete the project", HttpStatus.INTERNAL_SERVER_ERROR);
@@ -245,7 +246,6 @@ public class ProjectResource {
         if (user.scope() instanceof ProjectScope.Only) {
             return PayloadFormatter.error(Authorizer.INSUFFICIENT_ROLE, HttpStatus.FORBIDDEN);
         }
-        Logger logger = LoggerFactory.getLogger(getClass());
         // reduce(), not anyMatch(): every project must be attempted before the status is decided
         boolean allDeleted = getUserProjects(user).stream().map(project -> {
             try {
@@ -254,9 +254,9 @@ public class ProjectResource {
                 throw new RuntimeException(e);
             }
         }).reduce(true, Boolean::logicalAnd);
-        logger.info("Stopping tasks : {}", taskManager.stopTasks(user));
+        LOGGER.info("Stopping tasks : {}", taskManager.stopTasks(user));
         taskManager.awaitTermination(taskManager.getTerminationPollingInterval() * 2, MILLISECONDS);
-        logger.info("Deleted tasks : {}", !taskManager.clearDoneTasks().isEmpty());
+        LOGGER.info("Deleted tasks : {}", !taskManager.clearDoneTasks().isEmpty());
         if (!allDeleted) {
             return PayloadFormatter.error("Unable to delete the projects", HttpStatus.INTERNAL_SERVER_ERROR);
         }
@@ -288,8 +288,7 @@ public class ProjectResource {
         }
         if (!repository.deleteAll(project.getId())) {
             // the stale row makes projectExists answer 409 to every retry, so leave a trace of it
-            LoggerFactory.getLogger(getClass())
-                         .error("could not roll back project row for {} after index creation failed", project.getId());
+            LOGGER.error("could not roll back project row for {} after index creation failed", project.getId());
         }
         return false;
     }
@@ -300,7 +299,7 @@ public class ProjectResource {
             return true;
         } catch (RuntimeException | IOException e) {
             // the ES indexer reports failures as ConfigurationException, a RuntimeException
-            LoggerFactory.getLogger(getClass()).error("cannot create the index for project {}", name, e);
+            LOGGER.error("cannot create the index for project {}", name, e);
             return false;
         }
     }
