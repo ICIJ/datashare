@@ -30,7 +30,9 @@ public class ServerOptions {
     String cors;
     @Option(names = {"--rootHost"}, description = "Datashare host for urls")
     String rootHost;
-    @Option(names = {"--browserOpenLink"}, description = "Open link in default browser", defaultValue = "false")
+    // Not arity 0: applySettingsDefaults skips those, so a settings file could not set this flag (#2339).
+    @Option(names = {"--browserOpenLink"}, description = "Open link in default browser", defaultValue = "false",
+            arity = "0..1", fallbackValue = "true")
     boolean browserOpenLink;
     @Option(names = {"--allowInsecureAddonUrlInstall"}, defaultValue = "false",
             description = "Allow the web API to install plugins/extensions from any https URL, " +

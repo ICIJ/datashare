@@ -1,5 +1,6 @@
 package org.icij.datashare.cli.command;
 
+import org.icij.datashare.PropertiesProvider;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -89,9 +90,79 @@ public class SettingsDefaultsTest extends AbstractDatashareCommandTest {
         }
     }
 
+    @Test
+    public void test_a_settings_file_can_disable_the_digest_project() throws IOException {
+        Path settings = settingsFile("noDigestProject=true\n");
+
+        Properties props = mergedAsCommonModeDoes(settings, "app", "start");
+
+        assertThat(props).includes(entry("noDigestProject", "true"));
+        assertThat(props.getProperty("digestProjectName")).isNull();
+    }
+
+    @Test
+    public void test_a_settings_file_can_enable_the_browser_open_link() throws IOException {
+        Path settings = settingsFile("browserOpenLink=true\n");
+
+        Properties props = mergedAsCommonModeDoes(settings, "app", "start");
+
+        assertThat(props).includes(entry("browserOpenLink", "true"));
+    }
+
+    @Test
+    public void test_an_explicit_false_beats_a_settings_file_true() throws IOException {
+        Path settings = settingsFile("noDigestProject=true\nbrowserOpenLink=true\n");
+
+        Properties props = mergedAsCommonModeDoes(settings,
+                "--noDigestProject", "false", "app", "start", "--browserOpenLink=false");
+
+        assertThat(props).includes(entry("noDigestProject", "false"));
+        assertThat(props).includes(entry("browserOpenLink", "false"));
+        assertThat(props).includes(entry("digestProjectName", "local-datashare"));
+    }
+
+    @Test
+    public void test_a_bare_flag_still_beats_a_settings_file_false() throws IOException {
+        Path settings = settingsFile("noDigestProject=false\nbrowserOpenLink=false\n");
+
+        Properties props = mergedAsCommonModeDoes(settings,
+                "--noDigestProject", "app", "start", "--browserOpenLink");
+
+        assertThat(props).includes(entry("noDigestProject", "true"));
+        assertThat(props).includes(entry("browserOpenLink", "true"));
+    }
+
+    @Test
+    public void test_a_bare_flag_does_not_swallow_the_next_argument() {
+        Properties props = parse("--noDigestProject", "app", "start", "--browserOpenLink", "--mode", "SERVER");
+
+        assertThat(props).includes(entry("noDigestProject", "true"));
+        assertThat(props).includes(entry("browserOpenLink", "true"));
+        assertThat(props).includes(entry("mode", "SERVER"));
+    }
+
+    @Test
+    public void test_the_digest_and_browser_flags_still_default_to_false_without_a_settings_file() {
+        // SourceExtractor reads an absent noDigestProject as true, so the key must keep being written.
+        Properties props = parse("app", "start");
+
+        assertThat(props).includes(entry("noDigestProject", "false"));
+        assertThat(props).includes(entry("browserOpenLink", "false"));
+        assertThat(props).includes(entry("digestProjectName", "local-datashare"));
+    }
+
     private Path settingsFile(String content) throws IOException {
         Path file = tmp.newFile("datashare-test.properties").toPath();
         Files.writeString(file, content);
         return file;
+    }
+
+    /** CommonMode's fold-in: the CLI properties are applied over the settings file with a putAll. */
+    private Properties mergedAsCommonModeDoes(Path settings, String... args) {
+        String[] withSettings = new String[args.length + 2];
+        withSettings[0] = "-s";
+        withSettings[1] = settings.toString();
+        System.arraycopy(args, 0, withSettings, 2, args.length);
+        return new PropertiesProvider(settings.toString()).overrideWith(parse(withSettings)).getProperties();
     }
 }

@@ -62,8 +62,8 @@ public class DatashareCommand implements Runnable {
         // default from the file inverts the flag, and "resume=true" in the file would make -r mean
         // "do not resume". They keep their declared default here, and the file's value reaches them
         // through CommonMode's overrideWith fold-in only where toProperties() omits the key on false
-        // (resume, PipelineOptions:129). noDigestProject (GlobalOptions:150) and browserOpenLink
-        // (ServerOptions:147) write false unconditionally, so the file cannot set them: see #2339.
+        // (resume, PipelineOptions:129). Booleans that always write their value are declared with
+        // arity 0..1 and a fallbackValue instead, so that this provider covers them.
         commandLine.setDefaultValueProvider(arg -> arg.arity().max() == 0 ? null : fromSettings.defaultValue(arg));
     }
 
