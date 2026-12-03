@@ -43,8 +43,9 @@ public class GlobalOptions {
     @Option(names = {"--digestProjectName"}, description = "Include project name in document hash",
             scope = ScopeType.INHERIT)
     String digestProjectName;
+    // Not arity 0: applySettingsDefaults skips those, so a settings file could not set this flag (#2339).
     @Option(names = {"--noDigestProject"}, description = "Disable project name in document hash",
-            defaultValue = "false", scope = ScopeType.INHERIT)
+            defaultValue = "false", arity = "0..1", fallbackValue = "true", scope = ScopeType.INHERIT)
     boolean noDigestProject;
     @Option(names = {"--elasticsearchAddress"}, description = "Elasticsearch host address", scope = ScopeType.INHERIT)
     String elasticsearchAddress = EnvUtils.resolveUri("elasticsearch", "http://elasticsearch:9200");
