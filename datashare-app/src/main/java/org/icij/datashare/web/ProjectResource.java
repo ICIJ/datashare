@@ -172,15 +172,59 @@ public class ProjectResource {
         }
 
         DatashareUser user = (DatashareUser) context.currentUser();
-        if (getUserProject(user, id) == null) {
+        Project existingProject = getUserProject(user, id);
+        if (existingProject == null) {
             return PayloadFormatter.error("Project not found", HttpStatus.NOT_FOUND);
         }
         if (!repository.save(effectiveProject)) {
             return PayloadFormatter.error("Unable to save the project", HttpStatus.INTERNAL_SERVER_ERROR);
         }
 
-        return new Payload(effectiveProject).withCode(HttpStatus.OK);
+        return new Payload(effectiveProject.withMcpReadable(existingProject.mcpReadable)).withCode(HttpStatus.OK);
     }
+
+    @Operation(description =
+            "Opens or closes a project to the MCP endpoint. A project is open until a PROJECT_ADMIN closes it. " +
+            "This route is the only way to change it: a regular project update leaves it as it is.",
+            parameters = @Parameter(name = "id", description = "project id", in = ParameterIn.PATH),
+            requestBody = @RequestBody(required = true, content = @Content(mediaType = "application/json",
+                    schema = @Schema(implementation = McpReadableRequest.class))))
+    @ApiResponse(responseCode = "200", description = "returns the project in its new state")
+    @ApiResponse(responseCode = "400", description = "if the body is not JSON or has no boolean `mcpReadable`")
+    @ApiResponse(responseCode = "403", description = "if the user lacks PROJECT_ADMIN on the project id")
+    @ApiResponse(responseCode = "404", description = "if the project does not exist or is not accessible to the user")
+    @Patch("/:id/mcp")
+    @Policy(role = Role.PROJECT_ADMIN, idParam = "id")
+    public Payload projectMcpReadableUpdate(String id, Context context) {
+        McpReadableRequest request;
+        try {
+            request = context.extract(McpReadableRequest.class);
+        } catch (IllegalArgumentException e) {
+            LOGGER.debug("Malformed body on PATCH /api/project/:id/mcp", e);
+            return PayloadFormatter.error("Malformed body", HttpStatus.BAD_REQUEST);
+        } catch (IOException e) {
+            LOGGER.debug("Error reading body on PATCH /api/project/:id/mcp", e);
+            return PayloadFormatter.error("Error reading body", HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+        if (request == null || request.mcpReadable() == null) {
+            return PayloadFormatter.error("`mcpReadable` must be a boolean.", HttpStatus.BAD_REQUEST);
+        }
+        Project project = getUserProject((DatashareUser) context.currentUser(), id);
+        if (project == null || !repository.setProjectMcpReadable(id, request.mcpReadable())) {
+            return PayloadFormatter.error("Project not found", HttpStatus.NOT_FOUND);
+        }
+        return new Payload(project.withMcpReadable(request.mcpReadable()));
+    }
+
+    @Operation(description = "Preflight project mcp option request",
+            parameters = @Parameter(name = "id", description = "project id", in = ParameterIn.PATH))
+    @ApiResponse(responseCode = "200", description = "returns 200 with OPTIONS and PATCH")
+    @Options("/:id/mcp")
+    public Payload projectMcpReadableOptions(String id) {
+        return ok().withAllowMethods("OPTIONS", "PATCH").withAllowHeaders("content-type");
+    }
+
+    public record McpReadableRequest(Boolean mcpReadable) {}
 
     @Operation(description = "Deletes the project, its elasticsearch index, its tasks, its batch searches and " +
                              "its path banners.", parameters = {@Parameter(name = "id", description = "project id")})
