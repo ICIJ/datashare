@@ -600,6 +600,44 @@ public class JooqRepositoryTest {
     }
 
     @Test
+    public void test_a_saved_project_is_readable_by_the_mcp() {
+        repository.save(new Project("open-project"));
+
+        assertThat(repository.getProject("open-project").mcpReadable).isTrue();
+    }
+
+    @Test
+    public void test_set_mcp_readable_closes_the_project_and_opens_it_again() {
+        repository.save(new Project("closed-project"));
+
+        assertThat(repository.setProjectMcpReadable("closed-project", false)).isTrue();
+        assertThat(repository.getProject("closed-project").mcpReadable).isFalse();
+        assertThat(repository.getProjects(singletonList("closed-project")).getFirst().mcpReadable).isFalse();
+
+        assertThat(repository.setProjectMcpReadable("closed-project", true)).isTrue();
+        assertThat(repository.getProject("closed-project").mcpReadable).isTrue();
+    }
+
+    @Test
+    public void test_set_mcp_readable_does_not_create_an_unknown_project() {
+        assertThat(repository.setProjectMcpReadable("unknown-project", true)).isFalse();
+        assertThat(repository.getProject("unknown-project")).isNull();
+    }
+
+    @Test
+    public void test_saving_a_project_again_keeps_its_mcp_flag() {
+        repository.save(new Project("edited-project"));
+        repository.setProjectMcpReadable("edited-project", false);
+
+        // what a PUT from the web client does: save the whole project, which carries no flag
+        repository.save(new Project("edited-project", "A new label", Path.of("/vault/edited-project"), null, null,
+                                    null, null, "*.*.*.*", null, null));
+
+        assertThat(repository.getProject("edited-project").getLabel()).isEqualTo("A new label");
+        assertThat(repository.getProject("edited-project").mcpReadable).isFalse();
+    }
+
+    @Test
     public void test_save_existing_project() {
         repository.save(new Project(
                 "projectId",
