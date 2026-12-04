@@ -26,8 +26,9 @@ import static org.icij.datashare.web.McpMessages.toolError;
 import static org.icij.datashare.web.McpMessages.toolOutput;
 
 @Singleton
-@Prefix("/api/mcp")
+@Prefix(McpResource.PATH)
 public class McpResource {
+    public static final String PATH = "/api/mcp";
     static final String PROTOCOL_VERSION = "2025-06-18";
     private static final ObjectMapper MAPPER = JsonObjectMapper.getMapper();
     private static final Logger logger = LoggerFactory.getLogger(McpResource.class);
