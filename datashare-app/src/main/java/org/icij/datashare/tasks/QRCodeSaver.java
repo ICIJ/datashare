@@ -1,11 +1,10 @@
 package org.icij.datashare.tasks;
 
+import org.icij.datashare.asynctasks.StageResult;
 import org.icij.datashare.text.Document;
 import org.icij.datashare.text.indexing.Indexer;
 import org.icij.extract.parser.QRCodeParserDecorator;
 import org.icij.spewer.FieldNames;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -15,24 +14,21 @@ class QRCodeSaver {
     static final String QR_CODES_METADATA_FIELD =
             new FieldNames().forMetadata(QRCodeParserDecorator.QR_CODES.getName());
     private static final String QR_CODE_LINE_PREFIX = "QR code: ";
-    private static final Logger LOGGER = LoggerFactory.getLogger(QRCodeSaver.class);
     private final Indexer indexer;
     private final String projectName;
-    private final QRCodeCounters counters;
 
-    QRCodeSaver(Indexer indexer, String projectName, QRCodeCounters counters) {
+    QRCodeSaver(Indexer indexer, String projectName) {
         this.indexer = indexer;
         this.projectName = projectName;
-        this.counters = counters;
     }
 
-    void save(Document document, List<String> values) {
+    StageResult save(Document document, List<String> values) throws IOException {
         if (values.isEmpty()) {
-            counters.countWithoutCode();
-            return;
+            return new StageResult(0, 1, 0, 0);
         }
         Map<String, Object> fields = qrCodeFields(document, values);
-        updateDocument(document, fields);
+        indexer.update(projectName, document.getId(), fields, document.getRootDocument());
+        return new StageResult(1, 0, 0, 0);
     }
 
     static String appendQrCodeLines(String content, List<String> values) {
@@ -53,18 +49,5 @@ class QRCodeSaver {
         int contentTextLength = content.length();
         Map<String, Object> metadata = Map.of(QR_CODES_METADATA_FIELD, values);
         return Map.of("content", content, "contentTextLength", contentTextLength, "metadata", metadata);
-    }
-
-    // The Elasticsearch client throws unchecked exceptions (ElasticsearchException) on a rejected update: the
-    // document counts as failed and the run goes on, the summary asks for a re-run.
-    private void updateDocument(Document document, Map<String, Object> fields) {
-        try {
-            indexer.update(projectName, document.getId(), fields, document.getRootDocument());
-            counters.countUpdated();
-        } catch (IOException | RuntimeException e) {
-            LOGGER.error("cannot save QR codes of document {} in project {}, counting it as failed", document.getId(),
-                         projectName, e);
-            counters.countFailed(1);
-        }
     }
 }
