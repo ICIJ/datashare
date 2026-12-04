@@ -15,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.Serializable;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
@@ -60,6 +61,12 @@ public class TaskPolicyAnnotation implements ApplyAroundAnnotation<TaskPolicy>, 
     @Override
     public boolean isAllowed(DatashareUser user, Task<Serializable> task, TaskPolicy policy) {
         return isAllowedSingleTask(task, policy, user, Authorizer.requireDomain(policy.domain(), true));
+    }
+
+    @Override
+    public boolean canCreate(DatashareUser user, Collection<String> projectIds, Role role) {
+        return !projectIds.isEmpty()
+                && projectIds.stream().allMatch(id -> authorizer.can(user, Domain.DEFAULT, id, role));
     }
 
     @Override
