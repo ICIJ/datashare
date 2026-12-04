@@ -14,7 +14,7 @@ QRCODES runs as a one-off task that scrolls every `image/*` document of the proj
 
 ## Non-goals
 
-- Grouping embeds by root. The processor gets one id per call (`StageTask` drains entry by entry, several workers), so an uncached embed costs one walk of its root. Accepted (Pierre, 2026-12-04): ARTIFACT has the same cost today.
+- Grouping embeds by root. The processor gets one id per call (`StageTask` drains entry by entry, several workers), so an uncached embed costs one parse of its root, stopped once the image is found, as for a download. With artifactDir set the image is cached for the next run.
 - Sorting ENQUEUEIDX by root: separate issue (draft `~/issue-enqueueidx-sort-by-root.md`).
 - PDF inline images (unchanged: reindex with `--qrCodes`).
 
@@ -35,8 +35,8 @@ QRCODES runs as a one-off task that scrolls every `image/*` document of the proj
   - `contentType` not `image/*` → skipped.
   - metadata already has `tika_metadata_qr_codes` → skipped.
   - root image → `QRCodeDecoder.decode(path)`; unreadable file → failed.
-  - embed → cached bytes from `SourceExtractor.cachedEmbeddedSourcePath`, else `SourceExtractor.forEachEmbed(project, image, {id}, ...)`; id not visited → failed.
-  - values found → partial update, updated. No value → unchanged.
+  - embed → cached bytes from `SourceExtractor.cachedEmbeddedSourcePath`, else `SourceExtractor.getEmbeddedSource` (configured digester first, stops at the image, fills the cache); not found → failed.
+  - one conditional update (`Indexer.updateUnlessMetadataSet`) writes the values, even an empty list, so the image counts as decoded; a concurrent run that saved first wins. Values found → updated, else unchanged.
   - any exception → failed (counted by `StageItems`).
 - Deleted: `ImageReferenceSpool`, `QRCodeCounters`, `QRCodeImageDecoder`, the per-root batching of `EmbeddedImageDecoder`, the task's own cancel/progress code. `QRCodeSaver` stays, returning instead of counting.
 - CLI help: QRCODES no longer "runs alone"; example becomes `stage run --stages ENQUEUEIDX,QRCODES`.
