@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
@@ -189,31 +190,48 @@ public class SourceExtractor {
      */
     public void forEachEmbed(final Project project, final Document embedded, final Set<String> ids,
                              final BiConsumer<String, Path> visitor) throws TikaException, IOException, SAXException {
-        Hasher hasher = Hasher.valueOf(embedded.getId().length());
-        Identifier identifier = new DigestIdentifier(hasher.toString(), Charset.defaultCharset());
-        String tikaVersionField = embedded.getField(DocumentMetadataConstants.TIKA_VERSION);
-        String tikaVersion = (String) embedded.getMetadata().get(tikaVersionField);
-        List<DigestingParser.Digester> digesters = buildDigesters(project, embedded);
-        // the configured digester first: the other ones only match embeds indexed under another configuration
-        if (!noDigestProject()) {
-            Collections.swap(digesters, 0, 1);
-        }
+        List<DigestingParser.Digester> builtDigesters = buildDigesters(project, embedded);
+        List<DigestingParser.Digester> digesters = configuredDigesterFirst(builtDigesters);
         Set<String> missing = new HashSet<>(ids);
-        BiConsumer<String, Path> missingOnly = (id, bytes) -> {
-            if (missing.remove(id)) {
-                visitor.accept(id, bytes);
-            }
-        };
+        BiConsumer<String, Path> missingOnly = (id, bytes) -> visitIfMissing(missing, id, bytes, visitor);
         for (DigestingParser.Digester digester : digesters) {
             if (missing.isEmpty()) {
                 return;
             }
-            TikaDocument rootDocument =
-                    new DocumentFactory().withIdentifier(identifier).create(embedded.getPath(), tikaVersion);
-            EmbeddedDocumentExtractor embeddedExtractor =
-                    new EmbeddedDocumentExtractor(digester, hasher.toString(), null, useOcr(embedded));
-            embeddedExtractor.forEachEmbed(rootDocument, missingOnly);
+            walkRoot(embedded, digester, missingOnly);
         }
+    }
+
+    // buildDigesters puts the no-project digester first. The configured one goes first instead: the other ones only
+    // match embeds indexed under another configuration.
+    private List<DigestingParser.Digester> configuredDigesterFirst(List<DigestingParser.Digester> digesters) {
+        if (!noDigestProject()) {
+            Collections.swap(digesters, 0, 1);
+        }
+        return digesters;
+    }
+
+    private static void visitIfMissing(Set<String> missing, String id, Path bytes, BiConsumer<String, Path> visitor) {
+        if (missing.remove(id)) {
+            visitor.accept(id, bytes);
+        }
+    }
+
+    private void walkRoot(Document embedded, DigestingParser.Digester digester, BiConsumer<String, Path> visitor) throws
+            TikaException, IOException, SAXException {
+        Hasher hasher = Hasher.valueOf(embedded.getId().length());
+        TikaDocument rootDocument = rootTikaDocument(embedded, hasher);
+        EmbeddedDocumentExtractor embeddedExtractor =
+                new EmbeddedDocumentExtractor(digester, hasher.toString(), null, useOcr(embedded));
+        embeddedExtractor.forEachEmbed(rootDocument, visitor);
+    }
+
+    private static TikaDocument rootTikaDocument(Document embedded, Hasher hasher) {
+        Identifier identifier = new DigestIdentifier(hasher.toString(), Charset.defaultCharset());
+        String tikaVersionField = embedded.getField(DocumentMetadataConstants.TIKA_VERSION);
+        String tikaVersion = (String) embedded.getMetadata().get(tikaVersionField);
+        DocumentFactory documentFactory = new DocumentFactory().withIdentifier(identifier);
+        return documentFactory.create(embedded.getPath(), tikaVersion);
     }
 
     private DigestingParser.Digester writeDigester(final Project project, final Hasher hasher) {
@@ -241,14 +259,15 @@ public class SourceExtractor {
      *  usable cache entry. extract-lib writes the raw payload uncompressed, so this is exactly
      *  the number of bytes a cache-hit read serves. */
     public long cachedEmbeddedSourceLength(final Project project, final Document document) {
-        Path rawPayload = cachedEmbeddedSourcePath(project, document);
-        return rawPayload == null ? -1 : rawPayload.toFile().length();
+        Optional<Path> rawPayload = cachedEmbeddedSourcePath(project, document);
+        return rawPayload.map(payload -> payload.toFile().length()).orElse(-1L);
     }
 
-    public Path cachedEmbeddedSourcePath(final Project project, final Document document) {
+    /** The cached raw payload of an embedded document, empty when there is no usable cache entry. */
+    public Optional<Path> cachedEmbeddedSourcePath(final Project project, final Document document) {
         Path artifactPath = getArtifactPath(project);
         if (artifactPath == null) {
-            return null;
+            return Optional.empty();
         }
         Path documentArtifactDir = ArtifactPath.dir(artifactPath, document.getId());
         Path rawPayload = documentArtifactDir.resolve(ArtifactPath.RAW_FILE);
@@ -256,12 +275,13 @@ public class SourceExtractor {
         // Readable, not merely present: the files are written 0600 by whichever process produced
         // them, and an unreadable artifact sends extract-lib back to a live parse of the root.
         if (!Files.isReadable(rawPayload) || !Files.isReadable(rawSidecar)) {
-            return null;
+            return Optional.empty();
         }
         // Non-empty too: extract-lib records a zero-byte payload for embeds whose bytes it could
         // not read, and serving those as a cache hit would return an empty 200 where the size
         // limit used to return 413.
-        return rawPayload.toFile().length() > 0 ? rawPayload : null;
+        boolean isEmpty = rawPayload.toFile().length() == 0;
+        return isEmpty ? Optional.empty() : Optional.of(rawPayload);
     }
 
     private Path getArtifactPath(Project project) {
