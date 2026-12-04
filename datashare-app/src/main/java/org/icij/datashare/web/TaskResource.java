@@ -205,7 +205,7 @@ public class TaskResource {
         if (spec.isPresent()) {
             return createSpecTask(spec.get(), request, args, taskGroup, context);
         }
-        Task<HashMap<String, Object>> task = new Task<>(request.id(), request.name(), taskUser(context), args);
+        Task<Serializable> task = new Task<>(request.id(), request.name(), taskUser(context), args);
         List<String> projectIds = TaskFinder.projectIdsOf(task);
         if (Mode.SERVER.name().equals(propertiesProvider.get("mode").orElse(null)) && projectIds.isEmpty()) {
             projectIds = List.of(propertiesProvider.get(DEFAULT_PROJECT_OPT).orElse(DEFAULT_DEFAULT_PROJECT));
@@ -246,7 +246,7 @@ public class TaskResource {
             return new JsonPayload(400, new ErrorResponse(e.getMessage()));
         }
         Group group = spec.group().map(Group::new).orElse(queryGroup);
-        Task<HashMap<String, Object>> task =
+        Task<Serializable> task =
                 new Task<>(request.id(), request.name(), taskUser(context), new HashMap<>(prepared));
         try {
             return new JsonPayload(201, new TaskResponse(notFoundIfUnknown(() -> taskManager.startTask(task, group))));
