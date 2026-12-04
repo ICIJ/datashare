@@ -35,7 +35,9 @@ public class McpListTasksTool implements McpTool {
 
     @Override
     public Object call(JsonNode arguments, Context context) throws IOException {
-        return taskResource.findVisibleTasks((User) context.currentUser(), taskFilters(arguments)).sorted(NEWEST_FIRST)
+        User user = (User) context.currentUser();
+        return taskResource.findVisibleTasks(user, taskFilters(arguments))
+                           .filter(task -> McpTasks.isReadableBy(user, task)).sorted(NEWEST_FIRST)
                            .skip(FROM.readFrom(arguments)).limit(SIZE.readFrom(arguments)).toList();
     }
 

@@ -47,7 +47,8 @@ public class McpStopTaskTool implements McpTool {
     }
 
     private void requireStopAllowed(String taskId, DatashareUser user) throws IOException {
-        if (!taskPolicyChecker.isAllowed(user, findTask(taskId), STOP_TASK_POLICY)) {
+        Task<Serializable> task = findTask(taskId);
+        if (!McpTasks.isReadableBy(user, task) || !taskPolicyChecker.isAllowed(user, task, STOP_TASK_POLICY)) {
             throw new McpToolException.Forbidden(taskId);
         }
     }
