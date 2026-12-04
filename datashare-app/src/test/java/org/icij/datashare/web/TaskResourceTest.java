@@ -1447,6 +1447,18 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     }
 
     @Test
+    public void test_create_spec_task_drops_the_user_sent_by_the_client() throws Exception {
+        configureWithSpec(TaskPolicyChecker.ALLOW_ALL);
+
+        put("/api/task/test.spec-1", specTaskJson("test.spec-1",
+                Map.of("project", "local-datashare", "lang", "en", "user", Map.of("id", "mallory"))))
+                .should().respond(201);
+
+        assertThat(taskManager.getTask("test.spec-1").args).excludes(entry("user", Map.of("id", "mallory")));
+        assertThat(taskManager.getTask("test.spec-1").getUser()).isEqualTo(local());
+    }
+
+    @Test
     public void test_create_spec_task_with_invalid_args_returns_400() throws Exception {
         configureWithSpec(TaskPolicyChecker.ALLOW_ALL);
 

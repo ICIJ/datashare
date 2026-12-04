@@ -176,10 +176,10 @@ public class TaskResource {
             content = @Content(schema = @Schema(implementation = TaskResponse.class)))
     @ApiResponse(responseCode = "200", description = "the task was already existing")
     @ApiResponse(responseCode = "400",
-            description = "bad request, for example the task payload id is not the same as the url id, or in server mode the task args do not contain a project",
+            description = "bad request: the task id is missing or differs from the url id, the task name is missing, the args contain a batch download or batch search, the id of a task with a spec does not start with '<name>-', the args contain no project (always for a task with a spec, in server mode for a task without), or the args are rejected by the task spec (its message is returned)",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "403",
-            description = "the task is a Datashare pipeline task and the server is not in LOCAL or EMBEDDED mode, or the user does not have the editor role on every project of the task")
+            description = "the task is a Datashare pipeline task and the server is not in LOCAL or EMBEDDED mode, the API key is out of scope, or the user does not have the role required by the task spec (editor by default) on every project of the task")
     @ApiResponse(responseCode = "404", description = "returns 404 if the task doesn't exist")
     @Put("/:id")
     public Payload createTask(
@@ -188,7 +188,7 @@ public class TaskResource {
         Group taskGroup = Optional.ofNullable(context.get("group")).map(Group::new).orElse(null);
         if (request == null || id == null || !Objects.equals(request.id(), id)) {
             return new JsonPayload(400, new ErrorResponse(
-                    "body should contain a taskView, URL id should be present and equal to body id"));
+                    "body should contain a task body, URL id should be present and equal to body id"));
         }
         if (request.name() == null) {
             return new JsonPayload(400, new ErrorResponse("body should contain a task name"));
@@ -228,7 +228,9 @@ public class TaskResource {
         if (!request.id().startsWith(spec.name() + "-")) {
             return new JsonPayload(400, new ErrorResponse("task id should start with " + spec.name() + "-"));
         }
-        List<String> projectIds = spec.projects(args);
+        HashMap<String, Object> specArgs = new HashMap<>(args);
+        specArgs.remove("user");
+        List<String> projectIds = spec.projects(specArgs);
         if (projectIds.isEmpty()) {
             return new JsonPayload(400, new ErrorResponse("task args should contain a project"));
         }
@@ -239,7 +241,7 @@ public class TaskResource {
         }
         Map<String, Object> prepared;
         try {
-            prepared = spec.prepare(args, creator);
+            prepared = spec.prepare(specArgs, creator);
         } catch (InvalidTaskArgs e) {
             return new JsonPayload(400, new ErrorResponse(e.getMessage()));
         }
