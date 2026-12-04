@@ -658,7 +658,7 @@ public class ElasticsearchIndexer implements Indexer {
             return createEntitiesIndex(baseProject(indexName));
         }
         if (!ElasticsearchConfiguration.createIndex(client, indexName)) {
-            // an existing index only gets the mapping fields added after its creation, as IndexTask relies on:
+            // an existing index only gets the qr codes field when it lacks it, nothing else:
             // retrofitting an entities index onto an older project is EntitiesIndexRebuilder's job
             ElasticsearchConfiguration.addQrCodesMapping(client, indexName);
             return false;
