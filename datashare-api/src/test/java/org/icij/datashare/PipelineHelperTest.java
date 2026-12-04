@@ -127,6 +127,13 @@ public class PipelineHelperTest {
     }
 
     @Test
+    public void test_accepts_qrcodes_after_enqueueidx() {
+        assertThat(new PipelineHelper(new PropertiesProvider(new HashMap<>() {{
+            put("stages", "ENQUEUEIDX,QRCODES");
+        }})).stages).containsExactly(Stage.ENQUEUEIDX, Stage.QRCODES);
+    }
+
+    @Test
     public void test_accepts_entities_alone() {
         assertThat(new PipelineHelper(new PropertiesProvider(new HashMap<>() {{
             put("stages", "ENTITIES");

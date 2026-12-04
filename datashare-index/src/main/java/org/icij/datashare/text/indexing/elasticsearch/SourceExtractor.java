@@ -31,7 +31,9 @@ import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import static org.icij.datashare.PropertiesProvider.DEFAULT_PROJECT_OPT;
 
@@ -96,7 +98,8 @@ public class SourceExtractor {
         Hasher hasher = Hasher.valueOf(document.getId().length());
         boolean useOcr = useOcr(document);
         int i = 0;
-        List<DigestingParser.Digester> digesters = buildDigesters(project, document);
+        List<DigestingParser.Digester> builtDigesters = buildDigesters(project, document);
+        List<DigestingParser.Digester> digesters = configuredDigesterFirst(builtDigesters);
         Throwable lastFailure = null;
 
         // Try each digester to find embedded doc and ensure we
@@ -169,9 +172,7 @@ public class SourceExtractor {
         // succeed via getEmbeddedSource's multi-digester fallback (incl. the legacy digester)
         // and EmbeddedDocumentExtractor's live-parse fallback on a cache miss - drift only
         // costs a wasted cache entry + re-parse, it doesn't lose the content.
-        DigestingParser.Digester digester =
-                noDigestProject() ? new CommonsDigester(20 * 1024 * 1024, hasher.toStringWithoutDash()) :
-                new UpdatableDigester(project.getId(), hasher.toString());
+        DigestingParser.Digester digester = writeDigester(project, hasher);
 
         Identifier identifier = new DigestIdentifier(hasher.toString(), Charset.defaultCharset());
         TikaDocument tikaDocument = new DocumentFactory().withIdentifier(identifier).create(document.getPath());
@@ -179,6 +180,24 @@ public class SourceExtractor {
                 new EmbeddedDocumentExtractor(digester, hasher.toString(), getArtifactPath(project), useOcr(document));
         embeddedExtractor.extractAll(tikaDocument);
         return tikaDocument;
+    }
+
+    // buildDigesters puts the no-project digester first. The configured one goes first instead: on a cache miss each
+    // digester that does not match parses the whole root, and the other ones only match embeds indexed under another
+    // configuration.
+    private List<DigestingParser.Digester> configuredDigesterFirst(List<DigestingParser.Digester> digesters) {
+        List<DigestingParser.Digester> ordered = new ArrayList<>(digesters);
+        if (!noDigestProject() && ordered.size() > 1) {
+            Collections.swap(ordered, 0, 1);
+        }
+        return ordered;
+    }
+
+    private DigestingParser.Digester writeDigester(final Project project, final Hasher hasher) {
+        if (noDigestProject()) {
+            return new CommonsDigester(20 * 1024 * 1024, hasher.toStringWithoutDash());
+        }
+        return new UpdatableDigester(project.getId(), hasher.toString());
     }
 
     // Embedded documents produced by the OCR pipeline (e.g. inline images extracted from PDFs)
@@ -199,9 +218,15 @@ public class SourceExtractor {
      *  usable cache entry. extract-lib writes the raw payload uncompressed, so this is exactly
      *  the number of bytes a cache-hit read serves. */
     public long cachedEmbeddedSourceLength(final Project project, final Document document) {
+        Optional<Path> rawPayload = cachedEmbeddedSourcePath(project, document);
+        return rawPayload.map(payload -> payload.toFile().length()).orElse(-1L);
+    }
+
+    /** The cached raw payload of an embedded document, empty when there is no usable cache entry. */
+    public Optional<Path> cachedEmbeddedSourcePath(final Project project, final Document document) {
         Path artifactPath = getArtifactPath(project);
         if (artifactPath == null) {
-            return -1;
+            return Optional.empty();
         }
         Path documentArtifactDir = ArtifactPath.dir(artifactPath, document.getId());
         Path rawPayload = documentArtifactDir.resolve(ArtifactPath.RAW_FILE);
@@ -209,13 +234,13 @@ public class SourceExtractor {
         // Readable, not merely present: the files are written 0600 by whichever process produced
         // them, and an unreadable artifact sends extract-lib back to a live parse of the root.
         if (!Files.isReadable(rawPayload) || !Files.isReadable(rawSidecar)) {
-            return -1;
+            return Optional.empty();
         }
         // Non-empty too: extract-lib records a zero-byte payload for embeds whose bytes it could
         // not read, and serving those as a cache hit would return an empty 200 where the size
         // limit used to return 413.
-        long length = rawPayload.toFile().length();
-        return length > 0 ? length : -1;
+        boolean isEmpty = rawPayload.toFile().length() == 0;
+        return isEmpty ? Optional.empty() : Optional.of(rawPayload);
     }
 
     private Path getArtifactPath(Project project) {

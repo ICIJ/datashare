@@ -41,6 +41,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static java.nio.file.Paths.get;
@@ -251,6 +252,41 @@ public class SourceExtractorTest {
                .resolve("raw");
         assertThat(cachedArtifact.toFile()).isFile();
         assertThat(cachedArtifact.toFile()).hasSize(49779);
+    }
+
+    @Test
+    public void test_cached_embedded_source_path_is_the_raw_payload() throws Exception {
+        Document document = DocumentBuilder.createDoc("abcdef0123").build();
+        Path artifactDir = ArtifactPath.dir(tmpDir.getRoot().toPath().resolve("prj"), document.getId());
+        Files.createDirectories(artifactDir);
+        Path raw = Files.writeString(artifactDir.resolve(ArtifactPath.RAW_FILE), "bytes");
+        Files.writeString(artifactDir.resolve(ArtifactPath.RAW_SIDECAR_FILE), "{}");
+        Map<String, Object> properties = Map.of(ARTIFACT_DIR_OPT, tmpDir.getRoot().toString());
+        SourceExtractor extractor = new SourceExtractor(new PropertiesProvider(properties));
+        Optional<Path> cached = extractor.cachedEmbeddedSourcePath(project("prj"), document);
+
+        assertThat(cached.get().toString()).isEqualTo(raw.toString());
+    }
+
+    @Test
+    public void test_cached_embedded_source_path_is_empty_for_an_empty_payload() throws Exception {
+        Document document = DocumentBuilder.createDoc("abcdef0123").build();
+        Path artifactDir = ArtifactPath.dir(tmpDir.getRoot().toPath().resolve("prj"), document.getId());
+        Files.createDirectories(artifactDir);
+        Files.writeString(artifactDir.resolve(ArtifactPath.RAW_FILE), "");
+        Files.writeString(artifactDir.resolve(ArtifactPath.RAW_SIDECAR_FILE), "{}");
+        Map<String, Object> properties = Map.of(ARTIFACT_DIR_OPT, tmpDir.getRoot().toString());
+        SourceExtractor extractor = new SourceExtractor(new PropertiesProvider(properties));
+
+        assertThat(extractor.cachedEmbeddedSourcePath(project("prj"), document).isPresent()).isFalse();
+    }
+
+    @Test
+    public void test_cached_embedded_source_path_is_empty_without_artifact_dir() {
+        Document document = DocumentBuilder.createDoc("abcdef0123").build();
+        SourceExtractor extractor = new SourceExtractor(new PropertiesProvider());
+
+        assertThat(extractor.cachedEmbeddedSourcePath(project("prj"), document).isPresent()).isFalse();
     }
 
     @Test

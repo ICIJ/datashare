@@ -79,6 +79,15 @@ public class EnqueueFromIndexStageTest {
     }
 
     @Test
+    public void test_qrcodes_is_a_valid_next_stage() throws Exception {
+        indexDocs(1);
+
+        StageResult result = stage.process(List.of(), ctx(Map.of("stages", "ENQUEUEIDX,QRCODES")));
+
+        assertThat(result.updated()).isEqualTo(1);
+    }
+
+    @Test
     public void test_unknown_next_stage_is_rejected_before_anything_is_emitted() throws Exception {
         indexDocs(3);
 

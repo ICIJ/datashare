@@ -2,10 +2,13 @@ package org.icij.datashare.text.indexing.elasticsearch;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.Refresh;
+import co.elastic.clients.elasticsearch._types.ElasticsearchException;
 import co.elastic.clients.elasticsearch.indices.ExistsRequest;
+import co.elastic.clients.elasticsearch.indices.GetFieldMappingResponse;
 import co.elastic.clients.json.jackson.JacksonJsonpMapper;
 import co.elastic.clients.transport.rest_client.RestClientTransport;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.http.Header;
@@ -22,6 +25,8 @@ import org.elasticsearch.client.RestClient;
 import org.elasticsearch.client.RestClientBuilder;
 import org.icij.datashare.PropertiesProvider;
 import org.icij.datashare.json.JsonObjectMapper;
+import org.icij.extract.parser.QRCodeParserDecorator;
+import org.icij.spewer.FieldNames;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.io.IOException;
@@ -38,6 +43,7 @@ public class ElasticsearchConfiguration {
     // answer for a hit beyond it, so neither a page nor a batch can reach past it.
     public static final int INDEX_MAX_RESULT_WINDOW = 10_000;
     static final String MAPPING_RESOURCE_NAME = "datashare_index_mappings.json";
+    public static final String QR_CODES_FIELD = new FieldNames().forMetadata(QRCodeParserDecorator.QR_CODES.getName());
     static final String SETTINGS_RESOURCE_NAME = "datashare_index_settings.json";
     static final String SETTINGS_RESOURCE_NAME_WINDOWS = "datashare_index_settings_windows.json";
     static final String ENTITIES_MAPPING_RESOURCE_NAME = "datashare_entities_index_mappings.json";
@@ -153,6 +159,45 @@ public class ElasticsearchConfiguration {
             throw new ConfigurationException(e);
         }
         return false;
+    }
+
+    /**
+     * Adds the qr codes field to an index created before it was mapped, and does nothing when the field is already
+     * mapped. Any failure, such as a field that dynamic mapping already typed or a read-only index, only logs a
+     * warning: the index keeps its mapping.
+     */
+    public static void addQrCodesMapping(ElasticsearchClient client, String indexName) {
+        RestClient restClient = ((RestClientTransport) client._transport()).restClient();
+        Request request = new Request("PUT", "/" + indexName + "/_mapping");
+        try {
+            if (hasQrCodesMapping(client, indexName)) {
+                return;
+            }
+            request.setJsonEntity(qrCodesMappingBody());
+            restClient.performRequest(request);
+        } catch (IOException | ElasticsearchException e) {
+            LOGGER.warn("index {} keeps its existing {} mapping: {}", indexName, QR_CODES_FIELD, e.getMessage());
+        }
+    }
+
+    private static boolean hasQrCodesMapping(ElasticsearchClient client, String indexName) throws IOException {
+        String field = "metadata." + QR_CODES_FIELD;
+        GetFieldMappingResponse response =
+                client.indices().getFieldMapping(request -> request.index(indexName).fields(field));
+        return response.result().values().stream().anyMatch(index -> index.mappings().containsKey(field));
+    }
+
+    private static String qrCodesMappingBody() throws IOException {
+        ObjectMapper mapper = JsonObjectMapper.getMapper();
+        String mappingsResource = getResourceContent(MAPPING_RESOURCE_NAME);
+        JsonNode mappings = mapper.readTree(mappingsResource);
+        JsonNode field = mappings.at("/properties/metadata/properties/" + QR_CODES_FIELD);
+        ObjectNode body = mapper.createObjectNode();
+        ObjectNode properties = body.putObject("properties");
+        ObjectNode metadata = properties.putObject("metadata");
+        ObjectNode metadataProperties = metadata.putObject("properties");
+        metadataProperties.set(QR_CODES_FIELD, field);
+        return mapper.writeValueAsString(body);
     }
 
     static String createIndexBody(String mappingsResource, String settingsResource) throws JsonProcessingException {
