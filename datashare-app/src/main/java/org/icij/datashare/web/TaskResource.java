@@ -201,6 +201,10 @@ public class TaskResource {
         if (DatashareTaskFactory.TASK_NAMES.contains(request.name())) {
             modeVerifier.checkAllowedMode(Mode.LOCAL, Mode.EMBEDDED);
         }
+        Optional<TaskSpec> spec = taskSpecRegistry.find(request.name());
+        if (spec.isPresent()) {
+            return createSpecTask(spec.get(), request, args, taskGroup, context);
+        }
         Task<HashMap<String, Object>> task = new Task<>(request.id(), request.name(), taskUser(context), args);
         List<String> projectIds = TaskFinder.projectIdsOf(task);
         if (Mode.SERVER.name().equals(propertiesProvider.get("mode").orElse(null)) && projectIds.isEmpty()) {
@@ -214,6 +218,36 @@ public class TaskResource {
         try {
             return new JsonPayload(201,
                                    new TaskResponse(notFoundIfUnknown(() -> taskManager.startTask(task, taskGroup))));
+        } catch (TaskAlreadyExists e) {
+            return new JsonPayload(200);
+        }
+    }
+
+    private Payload createSpecTask(TaskSpec spec, TaskCreationRequest request, HashMap<String, Object> args,
+                                   Group queryGroup, Context context) throws IOException {
+        if (!request.id().startsWith(spec.name() + "-")) {
+            return new JsonPayload(400, new ErrorResponse("task id should start with " + spec.name() + "-"));
+        }
+        List<String> projectIds = spec.projects(args);
+        if (projectIds.isEmpty()) {
+            return new JsonPayload(400, new ErrorResponse("task args should contain a project"));
+        }
+        User creator = (User) context.currentUser();
+        if (isOutOfScope(creator, projectIds)
+                || !taskPolicyChecker.canCreate((DatashareUser) creator, projectIds, spec.requiredRole())) {
+            return PayloadFormatter.error(Authorizer.INSUFFICIENT_ROLE, HttpStatus.FORBIDDEN);
+        }
+        Map<String, Object> prepared;
+        try {
+            prepared = spec.prepare(args, creator);
+        } catch (InvalidTaskArgs e) {
+            return new JsonPayload(400, new ErrorResponse(e.getMessage()));
+        }
+        Group group = spec.group().map(Group::new).orElse(queryGroup);
+        Task<HashMap<String, Object>> task =
+                new Task<>(request.id(), request.name(), taskUser(context), new HashMap<>(prepared));
+        try {
+            return new JsonPayload(201, new TaskResponse(notFoundIfUnknown(() -> taskManager.startTask(task, group))));
         } catch (TaskAlreadyExists e) {
             return new JsonPayload(200);
         }

@@ -8,8 +8,11 @@ import net.codestory.rest.Response;
 import net.codestory.rest.RestAssert;
 import net.codestory.rest.ShouldChain;
 import org.icij.datashare.PropertiesProvider;
+import org.icij.datashare.asynctasks.Group;
 import org.icij.datashare.asynctasks.Task;
 import org.icij.datashare.asynctasks.TaskFilters;
+import org.icij.datashare.asynctasks.TaskAlreadyExists;
+import org.icij.datashare.asynctasks.TaskManager;
 import org.icij.datashare.asynctasks.TaskManagerMemory;
 import org.icij.datashare.asynctasks.TaskRepositoryMemory;
 import org.icij.datashare.asynctasks.bus.amqp.TaskCreation;
@@ -1138,6 +1141,47 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
         });
     }
 
+    private static String specTaskJson(String id, Map<String, Object> args) throws Exception {
+        return JsonObjectMapper.writeValueAsString(Map.of("id", id, "name", "test.spec", "args", args));
+    }
+
+    private void configureWithSpec(TaskPolicyChecker taskPolicyChecker) {
+        configureWithSpec(taskPolicyChecker, taskManager);
+    }
+
+    private void configureWithSpec(TaskPolicyChecker taskPolicyChecker, TaskManager manager) {
+        TaskSpecRegistry registry = new TaskSpecRegistry();
+        registry.register(new TaskSpec() {
+            @Override
+            public String name() {
+                return "test.spec";
+            }
+
+            @Override
+            public Optional<String> group() {
+                return Optional.of("Python");
+            }
+
+            @Override
+            public List<String> projects(Map<String, Object> args) {
+                return args.get("project") instanceof String project ? List.of(project) : List.of();
+            }
+
+            @Override
+            public Map<String, Object> prepare(Map<String, Object> args, User user) throws InvalidTaskArgs {
+                if (!args.containsKey("lang")) {
+                    throw new InvalidTaskArgs("missing lang");
+                }
+                Map<String, Object> prepared = new HashMap<>(args);
+                prepared.put("prepared", true);
+                return prepared;
+            }
+        });
+        configure(routes -> routes
+                .add(new TaskResource(taskFactory, manager, getDefaultPropertiesProvider(), batchSearchRepository, new TaskFinder(manager, batchSearchRepository), taskPolicyChecker, registry))
+                .filter(new LocalUserFilter(getDefaultPropertiesProvider(), jooqRepository)));
+    }
+
     private static String taskJson(String id, String name, Map<String, Object> args) throws Exception {
         return JsonObjectMapper.writeValueAsString(new Task<>(id, name, local(), args));
     }
@@ -1389,6 +1433,77 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     public void test_create_task_without_project_in_local_mode_returns_201() throws Exception {
         put("/api/task/python_id?group=Python", taskJson("python_id", "my.python.task", Map.of("key", "val")))
                 .should().respond(201);
+    }
+
+    @Test
+    public void test_create_spec_task_stores_prepared_args_and_group() throws Exception {
+        configureWithSpec(TaskPolicyChecker.ALLOW_ALL);
+
+        put("/api/task/test.spec-1", specTaskJson("test.spec-1", Map.of("project", "local-datashare", "lang", "en")))
+                .should().respond(201);
+
+        assertThat(taskManager.getTask("test.spec-1").args).includes(entry("prepared", true));
+        assertThat(taskRepository.getTaskGroup("test.spec-1")).isEqualTo(new Group("Python"));
+    }
+
+    @Test
+    public void test_create_spec_task_with_invalid_args_returns_400() throws Exception {
+        configureWithSpec(TaskPolicyChecker.ALLOW_ALL);
+
+        put("/api/task/test.spec-1", specTaskJson("test.spec-1", Map.of("project", "local-datashare")))
+                .should().respond(400).contain("missing lang");
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_spec_task_with_wrong_id_prefix_returns_400() throws Exception {
+        configureWithSpec(TaskPolicyChecker.ALLOW_ALL);
+
+        put("/api/task/other-1", specTaskJson("other-1", Map.of("project", "local-datashare", "lang", "en")))
+                .should().respond(400).contain("task id should start with test.spec-");
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_spec_task_without_project_returns_400() throws Exception {
+        configureWithSpec(TaskPolicyChecker.ALLOW_ALL);
+
+        put("/api/task/test.spec-1", specTaskJson("test.spec-1", Map.of("lang", "en")))
+                .should().respond(400);
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_spec_task_checks_role_before_args() throws Exception {
+        configureWithSpec(mock(TaskPolicyChecker.class));
+
+        put("/api/task/test.spec-1", specTaskJson("test.spec-1", Map.of("project", "local-datashare")))
+                .should().respond(403);
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_spec_task_twice_returns_200_and_one_task() throws Exception {
+        TaskRepositoryMemory strictRepository = new TaskRepositoryMemory() {
+            @Override
+            public <V extends java.io.Serializable> void insert(Task<V> task, Group group) throws IOException {
+                if (containsKey(task.id)) {
+                    throw new TaskAlreadyExists(task.id);
+                }
+                super.insert(task, group);
+            }
+        };
+        TaskManagerMemory strictManager = new TaskManagerMemory(taskFactory, strictRepository,
+                new PropertiesProvider(Map.of(TASK_MANAGER_POLLING_INTERVAL_OPT, "500")), new CountDownLatch(1));
+        configureWithSpec(TaskPolicyChecker.ALLOW_ALL, strictManager);
+        String body = specTaskJson("test.spec-1", Map.of("project", "local-datashare", "lang", "en"));
+
+        put("/api/task/test.spec-1", body).should().respond(201);
+        put("/api/task/test.spec-1", body).should().respond(200);
+
+        assertThat(strictManager.getTasks().toList()).hasSize(1);
+        strictManager.stopTasks(new TaskFilters());
+        strictManager.awaitTermination(2, SECONDS);
     }
 
     @Test
