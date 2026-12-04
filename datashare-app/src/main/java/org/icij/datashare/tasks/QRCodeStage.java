@@ -71,8 +71,8 @@ public class QRCodeStage implements StageProcessor<String, Void> {
         return extractorFactory.apply(options);
     }
 
-    private StageResult decode(Project project, String entry, QRCodeSaver saver, SourceExtractor extractor)
-            throws IOException, TikaException, SAXException {
+    private StageResult decode(Project project, String entry, QRCodeSaver saver, SourceExtractor extractor) throws
+            IOException, TikaException, SAXException {
         DocReference reference = DocReference.parse(entry);
         Document document = indexer.get(project.getName(), reference, SOURCE_EXCLUDES);
         if (document == null) {
@@ -108,8 +108,8 @@ public class QRCodeStage implements StageProcessor<String, Void> {
     }
 
     private static StageResult decodeEmbeddedImage(Project project, Document image, QRCodeSaver saver,
-                                                   SourceExtractor extractor)
-            throws IOException, TikaException, SAXException {
+                                                   SourceExtractor extractor) throws IOException, TikaException,
+            SAXException {
         Optional<Path> cachedSource = extractor.cachedEmbeddedSourcePath(project, image);
         if (cachedSource.isPresent()) {
             List<String> values = QRCodeDecoder.decode(cachedSource.get());
@@ -120,8 +120,8 @@ public class QRCodeStage implements StageProcessor<String, Void> {
 
     // the spooled bytes are deleted once the visitor returns, so the image is decoded and saved inside it
     private static StageResult decodeFromRoot(Project project, Document image, QRCodeSaver saver,
-                                              SourceExtractor extractor)
-            throws IOException, TikaException, SAXException {
+                                              SourceExtractor extractor) throws IOException, TikaException,
+            SAXException {
         AtomicReference<StageResult> saved = new AtomicReference<>();
         Set<String> ids = Set.of(image.getId());
         extractor.forEachEmbed(project, image, ids, (id, bytes) -> saved.set(decodeVisited(image, bytes, saver)));
