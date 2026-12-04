@@ -137,6 +137,17 @@ public class QRCodeStageIntTest {
     }
 
     @Test(timeout = 120_000)
+    public void test_a_non_image_document_is_read_without_its_content() throws Exception {
+        Path mail = mailWithTwoCodes("mail.eml", "one", "two");
+        index(Map.of(), mail);
+        ElasticsearchIndexer spiedIndexer = spy(indexer);
+
+        process(new QRCodeStage(spiedIndexer), ctx(), ref(mail));
+
+        verify(spiedIndexer, never()).get(anyString(), any(DocReference.class), eq(List.of("content_translated")));
+    }
+
+    @Test(timeout = 120_000)
     public void test_an_unknown_id_is_skipped() throws Exception {
         Path qr = png(corpus.getRoot().toPath().resolve("qr.png"), QR_VALUE);
         index(Map.of(), qr);

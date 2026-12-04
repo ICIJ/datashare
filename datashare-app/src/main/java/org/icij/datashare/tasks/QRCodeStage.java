@@ -32,7 +32,7 @@ import java.util.function.Function;
  * value to their content, for projects indexed without --qrCodes.
  */
 public class QRCodeStage implements StageProcessor<String, Void> {
-    private static final List<String> SOURCE_EXCLUDES = List.of("content_translated");
+    private static final List<String> CONTENT_EXCLUDES = List.of("content_translated");
     private static final StageResult SKIPPED = new StageResult(0, 0, 1, 0);
     private static final StageResult UNCHANGED = new StageResult(0, 1, 0, 0);
     private final Logger logger = LoggerFactory.getLogger(getClass());
@@ -74,12 +74,17 @@ public class QRCodeStage implements StageProcessor<String, Void> {
     private StageResult decode(Project project, String entry, QRCodeSaver saver, SourceExtractor extractor) throws
             IOException, TikaException, SAXException {
         DocReference reference = DocReference.parse(entry);
-        Document document = indexer.get(project.getName(), reference, SOURCE_EXCLUDES);
-        if (document == null) {
+        Document withoutContent = indexer.get(project.getName(), reference, SOURCE_EXCLUDES);
+        if (withoutContent == null) {
             return SKIPPED;
         }
-        if (!isImage(document) || isAlreadyDecoded(document)) {
+        if (!isImage(withoutContent) || isAlreadyDecoded(withoutContent)) {
             return UNCHANGED;
+        }
+        // read again with the content, which the saver appends to
+        Document document = indexer.get(project.getName(), reference, CONTENT_EXCLUDES);
+        if (document == null) {
+            return SKIPPED;
         }
         if (document.isRootDocument()) {
             return decodeRootImage(document, saver);
