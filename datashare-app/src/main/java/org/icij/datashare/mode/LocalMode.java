@@ -4,6 +4,7 @@ import net.codestory.http.routes.Routes;
 import org.icij.datashare.policies.TaskPolicyChecker;
 import org.icij.datashare.session.CsrfFilter;
 import org.icij.datashare.session.LocalUserFilter;
+import org.icij.datashare.session.McpProjectScopeFilter;
 import org.icij.datashare.web.*;
 import java.util.Map;
 import java.util.Properties;
@@ -38,6 +39,6 @@ public class LocalMode extends CommonMode {
                      .add(FtmResource.class).add(PathBannerResource.class).add(ExtractionMappingResource.class)
                      .add(EntityExportResource.class).add(NerResource.class).add(ContentTypeResource.class)
                      .add(McpResource.class).add(ModelResource.class).filter(IndexWaiterFilter.class)
-                     .filter(LocalUserFilter.class).filter(CsrfFilter.class);
+                     .filter(LocalUserFilter.class).filter(McpProjectScopeFilter.class).filter(CsrfFilter.class);
     }
 }

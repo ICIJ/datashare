@@ -185,7 +185,9 @@ public class ProjectResource {
 
     @Operation(description =
             "Opens or closes a project to the MCP endpoint. A project is open until a PROJECT_ADMIN closes it. " +
-            "This route is the only way to change it: a regular project update leaves it as it is.",
+            "This route is the only way to change it: a regular project update leaves it as it is. " +
+            "Closing a project hides it from the MCP tools only, it does not restrict access to it: the same " +
+            "credentials still reach it through the regular REST routes.",
             parameters = @Parameter(name = "id", description = "project id", in = ParameterIn.PATH),
             requestBody = @RequestBody(required = true, content = @Content(mediaType = "application/json",
                     schema = @Schema(implementation = McpReadableRequest.class))))
