@@ -292,6 +292,19 @@ public class QRCodeTaskIntTest {
     }
 
     @Test(timeout = 120_000)
+    public void test_a_task_called_twice_counts_each_run_alone() throws Exception {
+        Path qr = png(corpus.getRoot().toPath().resolve("qr.png"), QR_VALUE);
+        Path plain = plainPng(corpus.getRoot().toPath().resolve("plain.png"));
+        index(Map.of(), qr, plain);
+        QRCodeTask task = qrCodeTask(Map.of());
+
+        task.call();
+        Long secondRun = task.call();
+
+        assertThat(secondRun).isEqualTo(1L);
+    }
+
+    @Test(timeout = 120_000)
     public void test_runs_on_two_projects_do_not_share_spooled_references() throws Exception {
         String otherProject = es.getIndexNames()[1];
         Path first = png(corpus.getRoot().toPath().resolve("a.png"), "a");
