@@ -7,11 +7,14 @@ import org.icij.datashare.asynctasks.StageProcessor;
 import org.icij.datashare.asynctasks.StageResult;
 import org.icij.datashare.text.DocReference;
 import org.icij.datashare.text.Document;
+import org.icij.datashare.text.Project;
 import org.icij.datashare.text.indexing.Indexer;
 import org.icij.datashare.text.indexing.elasticsearch.SourceExtractor;
 import org.icij.extract.qrcode.QRCodeDecoder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.xml.sax.SAXException;
+import org.apache.tika.exception.TikaException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -19,6 +22,10 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 
 /**
  * Decodes the QR codes of the image documents among the queued ids and appends one {@code QR code: <value>} line per
@@ -30,17 +37,25 @@ public class QRCodeStage implements StageProcessor<String, Void> {
     private static final StageResult UNCHANGED = new StageResult(0, 1, 0, 0);
     private final Logger logger = LoggerFactory.getLogger(getClass());
     private final Indexer indexer;
+    private final Function<Map<String, Object>, SourceExtractor> extractorFactory;
 
     public QRCodeStage(Indexer indexer) {
+        this(indexer, options -> new SourceExtractor(new PropertiesProvider(options)));
+    }
+
+    /** For tests */
+    QRCodeStage(Indexer indexer, Function<Map<String, Object>, SourceExtractor> extractorFactory) {
         this.indexer = indexer;
+        this.extractorFactory = extractorFactory;
     }
 
     @Override
     public StageResult process(List<String> entries, StageContext<Void> ctx) {
         String projectName = ctx.project().getName();
-        ctx.resource(SourceExtractor.class, () -> prepareRun(projectName, ctx.options()));
+        SourceExtractor extractor = ctx.resource(SourceExtractor.class, () -> prepareRun(projectName, ctx.options()));
         QRCodeSaver saver = new QRCodeSaver(indexer, projectName);
-        return new StageItems(logger, ctx).forEach(entries, entry -> decode(projectName, entry, saver));
+        Project project = ctx.project();
+        return new StageItems(logger, ctx).forEach(entries, entry -> decode(project, entry, saver, extractor));
     }
 
     // createIndex on an existing index adds the mapping fields created after it, the qr codes field among them
@@ -53,20 +68,23 @@ public class QRCodeStage implements StageProcessor<String, Void> {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        PropertiesProvider properties = new PropertiesProvider(options);
-        return new SourceExtractor(properties);
+        return extractorFactory.apply(options);
     }
 
-    private StageResult decode(String projectName, String entry, QRCodeSaver saver) throws IOException {
+    private StageResult decode(Project project, String entry, QRCodeSaver saver, SourceExtractor extractor)
+            throws IOException, TikaException, SAXException {
         DocReference reference = DocReference.parse(entry);
-        Document document = indexer.get(projectName, reference, SOURCE_EXCLUDES);
+        Document document = indexer.get(project.getName(), reference, SOURCE_EXCLUDES);
         if (document == null) {
             return SKIPPED;
         }
         if (!isImage(document) || isAlreadyDecoded(document)) {
             return UNCHANGED;
         }
-        return decodeRootImage(document, saver);
+        if (document.isRootDocument()) {
+            return decodeRootImage(document, saver);
+        }
+        return decodeEmbeddedImage(project, document, saver, extractor);
     }
 
     private static boolean isImage(Document document) {
@@ -87,6 +105,40 @@ public class QRCodeStage implements StageProcessor<String, Void> {
         }
         List<String> values = QRCodeDecoder.decode(path);
         return saver.save(image, values);
+    }
+
+    private static StageResult decodeEmbeddedImage(Project project, Document image, QRCodeSaver saver,
+                                                   SourceExtractor extractor)
+            throws IOException, TikaException, SAXException {
+        Optional<Path> cachedSource = extractor.cachedEmbeddedSourcePath(project, image);
+        if (cachedSource.isPresent()) {
+            List<String> values = QRCodeDecoder.decode(cachedSource.get());
+            return saver.save(image, values);
+        }
+        return decodeFromRoot(project, image, saver, extractor);
+    }
+
+    // the spooled bytes are deleted once the visitor returns, so the image is decoded and saved inside it
+    private static StageResult decodeFromRoot(Project project, Document image, QRCodeSaver saver,
+                                              SourceExtractor extractor)
+            throws IOException, TikaException, SAXException {
+        AtomicReference<StageResult> saved = new AtomicReference<>();
+        Set<String> ids = Set.of(image.getId());
+        extractor.forEachEmbed(project, image, ids, (id, bytes) -> saved.set(decodeVisited(image, bytes, saver)));
+        if (saved.get() == null) {
+            throw new IllegalStateException(
+                    "embed %s not found when parsing root %s".formatted(image.getId(), image.getRootDocument()));
+        }
+        return saved.get();
+    }
+
+    private static StageResult decodeVisited(Document image, Path bytes, QRCodeSaver saver) {
+        List<String> values = QRCodeDecoder.decode(bytes);
+        try {
+            return saver.save(image, values);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Override

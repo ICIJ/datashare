@@ -20,6 +20,7 @@ import org.icij.datashare.text.Document;
 import org.icij.datashare.text.Language;
 import org.icij.datashare.text.Project;
 import org.icij.datashare.text.indexing.elasticsearch.ElasticsearchIndexer;
+import org.icij.datashare.text.indexing.elasticsearch.SourceExtractor;
 import org.icij.datashare.user.User;
 import org.icij.extract.parser.QRCodeParserDecorator;
 import org.icij.extract.queue.DocumentQueue;
@@ -27,6 +28,7 @@ import org.icij.spewer.FieldNames;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.mockito.ArgumentCaptor;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -36,13 +38,17 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import static org.fest.assertions.Assertions.assertThat;
 import static org.junit.Assert.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -54,6 +60,7 @@ public class QRCodeStageIntTest {
     @Rule public ElasticsearchRule es = new ElasticsearchRule();
     @Rule public TemporaryFolder corpus = new TemporaryFolder();
     @Rule public TemporaryFolder attachments = new TemporaryFolder();
+    @Rule public TemporaryFolder artifactDir = new TemporaryFolder();
 
     private final MemoryDocumentCollectionFactory<String> stringQueueFactory = new MemoryDocumentCollectionFactory<>();
     private final TaskRepositoryMemory taskRepository = new TaskRepositoryMemory();
@@ -214,6 +221,66 @@ public class QRCodeStageIntTest {
         assertThat(documentAt(qr).getContent()).endsWith("QR code: " + QR_VALUE + "\n");
     }
 
+    @Test(timeout = 120_000)
+    public void test_each_uncached_embed_walks_its_root() throws Exception {
+        Path mail = mailWithTwoCodes("mail.eml", "one", "two");
+        index(Map.of(), mail);
+        SourceExtractor extractor = spy(new SourceExtractor(new PropertiesProvider()));
+        QRCodeStage stage = new QRCodeStage(indexer, options -> extractor);
+
+        process(stage, ctx(), embedRefs().toArray(String[]::new));
+
+        assertDecoded("one");
+        assertDecoded("two");
+        ArgumentCaptor<Set<String>> ids = ArgumentCaptor.forClass(Set.class);
+        verify(extractor, times(2)).forEachEmbed(any(), any(), ids.capture(), any());
+        assertThat(ids.getAllValues().get(0)).hasSize(1);
+        assertThat(ids.getAllValues().get(1)).hasSize(1);
+    }
+
+    @Test(timeout = 120_000)
+    public void test_reads_cached_embeds_without_parsing_the_root() throws Exception {
+        Path mail = mailWithTwoCodes("mail.eml", "one", "two");
+        Map<String, Object> artifactArgs = Map.of("artifacts", "raw", "artifactDir", artifactDir.getRoot().toString());
+        index(artifactArgs, mail);
+        SourceExtractor extractor = spy(new SourceExtractor(new PropertiesProvider(new HashMap<>(artifactArgs))));
+        QRCodeStage stage = new QRCodeStage(indexer, options -> extractor);
+
+        process(stage, ctx(), embedRefs().toArray(String[]::new));
+
+        assertDecoded("one");
+        assertDecoded("two");
+        verify(extractor, never()).forEachEmbed(any(), any(), any(), any());
+    }
+
+    @Test(timeout = 120_000)
+    public void test_a_root_that_fails_to_parse_does_not_stop_the_stage() throws Exception {
+        Path broken = mailWithTwoCodes("a.eml", "one", "two");
+        Path mail = mailWithTwoCodes("b.eml", "three", "four");
+        index(Map.of(), broken, mail);
+        Files.write(broken, new byte[0]);
+
+        StageResult result = process(new QRCodeStage(indexer), ctx(), embedRefs().toArray(String[]::new));
+
+        assertThat(result.failed()).isEqualTo(2);
+        assertDecoded("three");
+        assertDecoded("four");
+    }
+
+    @Test(timeout = 120_000)
+    public void test_an_embed_the_walk_never_yields_counts_as_failed() throws Exception {
+        Path mail = mailWithTwoCodes("mail.eml", "one", "two");
+        index(Map.of(), mail);
+        SourceExtractor extractor = spy(new SourceExtractor(new PropertiesProvider()));
+        doNothing().when(extractor).forEachEmbed(any(), any(), any(), any());
+        QRCodeStage stage = new QRCodeStage(indexer, options -> extractor);
+
+        StageResult result = process(stage, ctx(), embedRefs().toArray(String[]::new));
+
+        assertThat(result).isEqualTo(new StageResult(0, 0, 0, 2));
+        assertThat(documentsWithMetadataKey()).isEmpty();
+    }
+
     private static StageResult process(QRCodeStage stage, StageContext<Void> ctx, String... refs) {
         return stage.process(List.of(refs), ctx);
     }
@@ -226,6 +293,35 @@ public class QRCodeStageIntTest {
     private String ref(Path file) throws IOException {
         Document document = documentAt(file);
         return DocReference.fromDocument(document).toQueueEntry();
+    }
+
+    private List<String> embedRefs() throws IOException {
+        return allDocuments().stream()
+                             .filter(doc -> !doc.isRootDocument())
+                             .filter(doc -> "image/png".equals(doc.getContentType()))
+                             .map(doc -> DocReference.fromDocument(doc).toQueueEntry())
+                             .toList();
+    }
+
+    private List<Document> documentsWithMetadataKey() throws IOException {
+        return allDocuments().stream()
+                             .filter(doc -> doc.getMetadata() != null && doc.getMetadata().containsKey(QR_KEY))
+                             .toList();
+    }
+
+    private List<Document> allDocuments() throws IOException {
+        return indexer.search(List.of(es.getIndexName()), Document.class).execute()
+                      .map(Document.class::cast)
+                      .toList();
+    }
+
+    private void assertDecoded(String value) throws IOException {
+        List<Document> decoded = documentsWithMetadataKey().stream()
+                                                           .filter(doc -> doc.getMetadata().get(QR_KEY).equals(List.of(value)))
+                                                           .toList();
+        assertThat(decoded).hasSize(1);
+        assertThat(decoded.get(0).getContent()).endsWith("QR code: " + value + "\n");
+        assertThat(decoded.get(0).isRootDocument()).isFalse();
     }
 
     private Path mailWithTwoCodes(String name, String first, String second) throws Exception {
