@@ -275,6 +275,23 @@ public class QRCodeTaskIntTest {
     }
 
     @Test(timeout = 120_000)
+    public void test_a_cancel_during_the_last_root_walk_cancels_the_run() throws Exception {
+        Path mail = mailWithTwoCodes("mail.eml", "one", "two");
+        index(Map.of(), mail);
+        SourceExtractor sourceExtractor = spy(new SourceExtractor(new PropertiesProvider()));
+        List<QRCodeTask> task = new ArrayList<>();
+        doAnswer(invocation -> {
+            task.get(0).cancel(false);
+            return invocation.callRealMethod();
+        }).when(sourceExtractor).forEachEmbed(any(), any(), any(), any());
+        task.add(qrCodeTask(Map.of(), sourceExtractor));
+
+        assertThrows(CancelException.class, () -> task.get(0).call());
+
+        assertThat(Thread.interrupted()).isFalse();
+    }
+
+    @Test(timeout = 120_000)
     public void test_runs_on_two_projects_do_not_share_spooled_references() throws Exception {
         String otherProject = es.getIndexNames()[1];
         Path first = png(corpus.getRoot().toPath().resolve("a.png"), "a");
