@@ -22,6 +22,7 @@ import org.icij.datashare.utils.DocumentSourceAccess;
 import org.icij.datashare.text.indexing.Indexer;
 import org.icij.datashare.tasks.DatashareTaskFactory;
 import org.icij.datashare.tasks.TaskFinder;
+import org.icij.datashare.tasks.TaskSpecRegistry;
 import org.icij.datashare.text.Tag;
 import org.icij.datashare.web.testhelpers.AbstractProdWebServerTest;
 import org.junit.Before;
@@ -69,7 +70,7 @@ public class McpToolsTest extends AbstractProdWebServerTest {
         DocumentSourceAccess sources = new DocumentSourceAccess(repository, indexer, propertiesProvider);
         DocumentResource documentResource = new DocumentResource(repository, indexer, propertiesProvider, sources);
         TaskResource taskResource = new TaskResource(mock(DatashareTaskFactory.class), taskManager, propertiesProvider,
-                                                     batchSearchRepository, taskFinder);
+                                                     batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry());
         McpTagByQuery tagByQuery = new McpTagByQuery(new McpIndexSearch(indexer));
         McpResource mcp = new McpResource(Set.of(new McpListProjectsTool(projectResource),
                                                  new McpSearchDocumentsTool(new McpIndexSearch(indexer)),

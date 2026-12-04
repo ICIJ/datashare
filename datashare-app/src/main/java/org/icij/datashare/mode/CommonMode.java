@@ -73,6 +73,7 @@ import org.icij.extract.report.ReportMap;
 import org.icij.datashare.tasks.CategorizeStage;
 import org.icij.datashare.tasks.DatashareTaskFactory;
 import org.icij.datashare.tasks.RoutingStrategy;
+import org.icij.datashare.tasks.TaskSpecRegistry;
 import org.icij.datashare.tasks.DeduplicateStage;
 import org.icij.datashare.tasks.EnqueueFromIndexStage;
 import org.icij.datashare.tasks.IndexStage;
@@ -623,6 +624,7 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
                 extensionLoader.load(routes::add, this::isEligibleForLoading);
                 extensionLoader.load(cls -> JsonObjectMapper.registerSubtypes(new NamedType(cls)), this::isJsonType);
                 get(PipelineRegistry.class).load(extensionLoader);
+                get(TaskSpecRegistry.class).load(extensionLoader, this::get);
             } catch (FileNotFoundException e) {
                 logger.warn("Extensions directory not found: {}", extensionLoader.extensionsDir);
             }

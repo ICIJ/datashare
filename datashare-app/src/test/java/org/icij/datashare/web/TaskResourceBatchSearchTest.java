@@ -11,7 +11,9 @@ import org.icij.datashare.function.Pair;
 import org.icij.datashare.tasks.BatchSearchRunner;
 import org.icij.datashare.asynctasks.TaskManagerMemory;
 import java.util.concurrent.CountDownLatch;
+import org.icij.datashare.policies.TaskPolicyChecker;
 import org.icij.datashare.tasks.TaskFinder;
+import org.icij.datashare.tasks.TaskSpecRegistry;
 import org.icij.datashare.tasks.TestTaskUtils;
 import org.icij.datashare.session.DatashareUser;
 import org.icij.datashare.user.User;
@@ -54,14 +56,14 @@ public class TaskResourceBatchSearchTest extends AbstractProdWebServerTest {
         initMocks(this);
         TestTaskUtils.init(taskFactory);
         taskFinder = new TaskFinder(taskManager, batchSearchRepository);
-        configure(routes -> routes.add(new TaskResource(taskFactory, taskManager, new PropertiesProvider(), batchSearchRepository, taskFinder)));
+        configure(routes -> routes.add(new TaskResource(taskFactory, taskManager, new PropertiesProvider(), batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry())));
     }
 
     private DatashareUser configureWithUserOf(String uid, String... projects) {
         Map<String, Object> groups = Map.of("datashare", List.of(projects));
         DatashareUser user = new DatashareUser(Map.of("uid", uid, "groups_by_applications", groups));
         configure(routes -> routes
-                .add(new TaskResource(taskFactory, taskManager, new PropertiesProvider(), batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, new PropertiesProvider(), batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter((uri, context, next) -> {
                     context.setCurrentUser(user);
                     return next.get();
