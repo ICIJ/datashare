@@ -6,6 +6,7 @@ import net.codestory.http.filters.basic.BasicAuthFilter;
 import net.codestory.http.security.User;
 import net.codestory.http.security.Users;
 import org.icij.datashare.PropertiesProvider;
+import org.icij.datashare.Repository;
 import org.icij.datashare.asynctasks.Task;
 import org.icij.datashare.cli.Mode;
 import org.icij.datashare.asynctasks.TaskManagerMemory;
@@ -16,9 +17,12 @@ import org.icij.datashare.policies.Domain;
 import org.icij.datashare.policies.Role;
 import org.icij.datashare.policies.TaskPolicyAnnotation;
 import org.icij.datashare.policies.TaskPolicyChecker;
+import org.icij.datashare.project.ProjectAccessService;
 import org.icij.datashare.batch.BatchSearchRepository;
 import org.icij.datashare.tasks.TaskFinder;
 import org.icij.datashare.session.DatashareUser;
+import org.icij.datashare.session.McpProjectScopeFilter;
+import org.icij.datashare.text.Project;
 import org.icij.datashare.tasks.TestSleepingTask;
 import org.icij.datashare.tasks.TestTaskUtils;
 import org.icij.datashare.web.testhelpers.AbstractProdWebServerTest;
@@ -36,7 +40,9 @@ import static org.fest.assertions.Assertions.assertThat;
 import static org.icij.datashare.cli.DatashareCliOptions.TASK_MANAGER_POLLING_INTERVAL_OPT;
 import static org.icij.datashare.text.Project.project;
 import static org.icij.datashare.user.User.localUser;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class McpStopTaskTest extends AbstractProdWebServerTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -45,6 +51,8 @@ public class McpStopTaskTest extends AbstractProdWebServerTest {
             taskFactory, new TaskRepositoryMemory(),
             new PropertiesProvider(Map.of(TASK_MANAGER_POLLING_INTERVAL_OPT, "500")), new CountDownLatch(1));
     private Authorizer authorizer;
+    private final Repository repository = mock(Repository.class);
+    private boolean fooProjectOpenToMcp = true;
 
     @Before
     public void setUp() throws Exception {
@@ -75,7 +83,10 @@ public class McpStopTaskTest extends AbstractProdWebServerTest {
                 return new DatashareUser(localUser(login, "foo"));
             }
         };
-        configure(routes -> routes.add(mcp).filter(new BasicAuthFilter("/", "icij", users)));
+        when(repository.getProjects(anyList())).thenAnswer(
+                call -> List.of(new Project("foo").withMcpReadable(fooProjectOpenToMcp)));
+        McpProjectScopeFilter projectScope = new McpProjectScopeFilter(new ProjectAccessService(repository));
+        configure(routes -> routes.add(mcp).filter(new BasicAuthFilter("/", "icij", users)).filter(projectScope));
     }
 
     @After
@@ -135,6 +146,21 @@ public class McpStopTaskTest extends AbstractProdWebServerTest {
         waitForState(taskId, Task.State.RUNNING);
         JsonNode response = stop("jane", taskId);
         assertThat(response.at("/result/isError").asBoolean()).isTrue();
+        assertThat(response.at("/result/content/0/text").asText()).isEqualTo("forbidden: " + taskId);
+        Thread.sleep(300);
+        assertThat(taskManager.getTask(taskId).getState()).isEqualTo(Task.State.RUNNING);
+    }
+
+    @Test
+    public void test_a_task_of_a_project_closed_to_the_mcp_cannot_be_stopped_through_it() throws Exception {
+        fooProjectOpenToMcp = false;
+        String taskId = johnsTask();
+        waitForState(taskId, Task.State.RUNNING);
+
+        // Cecile should not be able to stop John's project
+        JsonNode response = stop("cecile", taskId);
+
+        assertThat(response.at("/result/isError").asBoolean()).as(response.toString()).isTrue();
         assertThat(response.at("/result/content/0/text").asText()).isEqualTo("forbidden: " + taskId);
         Thread.sleep(300);
         assertThat(taskManager.getTask(taskId).getState()).isEqualTo(Task.State.RUNNING);

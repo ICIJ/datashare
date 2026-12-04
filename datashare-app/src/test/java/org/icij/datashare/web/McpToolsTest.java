@@ -3,6 +3,7 @@ package org.icij.datashare.web;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import net.codestory.http.filters.basic.BasicAuthFilter;
+import net.codestory.http.security.Users;
 import org.icij.datashare.PropertiesProvider;
 import org.icij.datashare.Repository;
 import org.icij.datashare.asynctasks.Task;
@@ -11,9 +12,12 @@ import org.icij.datashare.asynctasks.TaskManager;
 import org.icij.datashare.cli.Mode;
 import org.icij.datashare.batch.BatchDownload;
 import org.icij.datashare.batch.BatchSearchRepository;
+import org.icij.datashare.project.ProjectAccessService;
 import org.icij.datashare.project.admin.ProjectAdminService;
 import org.icij.datashare.policies.TaskPolicyChecker;
 import org.icij.datashare.session.DatashareUser;
+import org.icij.datashare.session.McpProjectScopeFilter;
+import org.icij.datashare.session.ScopedUser;
 import org.icij.datashare.text.Document;
 import org.icij.datashare.text.DocumentBuilder;
 import org.icij.datashare.text.Project;
@@ -31,19 +35,23 @@ import org.junit.rules.TemporaryFolder;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.fest.assertions.Assertions.assertThat;
 import static org.icij.datashare.user.User.localUser;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.MockitoAnnotations.initMocks;
 
@@ -55,6 +63,7 @@ public class McpToolsTest extends AbstractProdWebServerTest {
     @Mock TaskManager taskManager;
     @Mock ProjectAdminService projectAdminService;
     @Mock BatchSearchRepository batchSearchRepository;
+    private final Set<String> closedToMcp = new HashSet<>();
     private final PropertiesProvider propertiesProvider = new PropertiesProvider(Map.of("mode", Mode.SERVER.name()));
 
     @Before
@@ -62,7 +71,7 @@ public class McpToolsTest extends AbstractProdWebServerTest {
         initMocks(this);
     }
 
-    private void serveAs(String login, String... projects) {
+    private Set<McpTool> mcpTools() {
         TaskFinder taskFinder = new TaskFinder(taskManager, batchSearchRepository);
         ProjectResource projectResource = new ProjectResource(repository, indexer, taskManager, propertiesProvider,
                                                               projectAdminService);
@@ -70,19 +79,50 @@ public class McpToolsTest extends AbstractProdWebServerTest {
         DocumentResource documentResource = new DocumentResource(repository, indexer, propertiesProvider, sources);
         TaskResource taskResource = new TaskResource(mock(DatashareTaskFactory.class), taskManager, propertiesProvider,
                                                      batchSearchRepository, taskFinder);
-        McpTagByQuery tagByQuery = new McpTagByQuery(new McpIndexSearch(indexer));
-        McpResource mcp = new McpResource(Set.of(new McpListProjectsTool(projectResource),
-                                                 new McpSearchDocumentsTool(new McpIndexSearch(indexer)),
-                                                 new McpGetDocumentTool(documentResource),
-                                                 new McpGetDocumentSourceTool(sources),
-                                                 new McpListTasksTool(taskResource),
-                                                 new McpStopTaskTool(taskResource, taskManager,
-                                                                     TaskPolicyChecker.ALLOW_ALL),
-                                                 new McpTagDocumentsTool(documentResource, tagByQuery),
-                                                 new McpUntagDocumentsTool(documentResource, tagByQuery),
-                                                 new McpListTagsTool(documentResource)));
-        configure(routes -> routes.add(mcp).filter(
-                new BasicAuthFilter("/", "icij", DatashareUser.singleUser(localUser(login, projects)))));
+        McpIndexSearch indexSearch = new McpIndexSearch(indexer);
+        McpTagByQuery tagByQuery = new McpTagByQuery(indexSearch);
+        return Set.of(new McpListProjectsTool(projectResource),
+                      new McpSearchDocumentsTool(indexSearch),
+                      new McpGetDocumentTool(documentResource),
+                      new McpGetDocumentSourceTool(sources),
+                      new McpListTasksTool(taskResource),
+                      new McpStopTaskTool(taskResource, taskManager, TaskPolicyChecker.ALLOW_ALL),
+                      new McpTagDocumentsTool(documentResource, tagByQuery),
+                      new McpUntagDocumentsTool(documentResource, tagByQuery),
+                      new McpListTagsTool(documentResource));
+    }
+
+    private void serveAs(String login, String... projects) {
+        serveAsUser(new DatashareUser(localUser(login, projects)));
+    }
+
+    // The user is handed over as is, whereas DatashareUser.singleUser copies it and so drops the scope of a key.
+    private void serveAsUser(DatashareUser user) {
+        // the database only answers the rows asked for, and every project is open to the MCP unless a test closes it
+        when(repository.getProjects(anyList())).thenAnswer(call -> projectsAsTheDatabaseHasThem(call.getArgument(0)));
+        McpResource mcp = new McpResource(mcpTools());
+        McpProjectScopeFilter projectScope = new McpProjectScopeFilter(new ProjectAccessService(repository));
+        Users users = new Users() {
+            @Override
+            public net.codestory.http.security.User find(String login, String password) {
+                return user;
+            }
+
+            @Override
+            public net.codestory.http.security.User find(String login) {
+                return user;
+            }
+        };
+        configure(routes -> routes.add(mcp).filter(new BasicAuthFilter("/", "icij", users)).filter(projectScope));
+    }
+
+    private List<Project> projectsAsTheDatabaseHasThem(List<String> projectIds) {
+        return projectIds.stream().map(id -> new Project(id).withMcpReadable(!closedToMcp.contains(id))).toList();
+    }
+
+    private void verifyOnlyTheProjectLookupReachedTheRepository() {
+        verify(repository, atLeast(0)).getProjects(anyList());
+        verifyNoMoreInteractions(repository);
     }
 
     private JsonNode call(String login, String tool, String arguments) throws Exception {
@@ -99,13 +139,140 @@ public class McpToolsTest extends AbstractProdWebServerTest {
     @Test
     public void test_list_projects_returns_only_the_callers_projects() throws Exception {
         serveAs("local", "foo");
-        when(repository.getProjects(eq(List.of("foo")))).thenReturn(List.of(new Project("foo")));
+        when(repository.getProjects(eq(List.of("foo")))).thenReturn(List.of(new Project("foo").withMcpReadable(true)));
         when(repository.getProjects()).thenReturn(List.of(new Project("foo"), new Project("bar")));
 
         JsonNode projects = payload(call("local", "list_projects", "{}"));
 
         assertThat(projects.size()).isEqualTo(1);
         assertThat(projects.at("/0/name").asText()).isEqualTo("foo");
+    }
+
+    @Test
+    public void test_list_projects_hides_a_granted_project_closed_to_the_mcp() throws Exception {
+        closedToMcp.add("secret");
+        serveAs("local", "open", "secret");
+
+        JsonNode projects = payload(call("local", "list_projects", "{}"));
+
+        assertThat(projects.size()).isEqualTo(1);
+        assertThat(projects.at("/0/name").asText()).isEqualTo("open");
+    }
+
+    private record ToolCall(String tool, String arguments) {}
+
+    // Every way to reach the project "secret" through a tool: the same call must be refused whichever tool carries it.
+    private static final List<ToolCall> CALLS_ON_THE_SECRET_PROJECT = List.of(
+            new ToolCall("search_documents", "{\"project\":\"secret\",\"query\":\"leak\"}"),
+            new ToolCall("get_document", "{\"project\":\"secret\",\"id\":\"doc1\"}"),
+            new ToolCall("get_document_source", "{\"project\":\"secret\",\"id\":\"doc1\"}"),
+            new ToolCall("list_tags", "{\"project\":\"secret\"}"),
+            new ToolCall("tag_documents", "{\"project\":\"secret\",\"doc_ids\":[\"doc1\"],\"tags\":[\"t\"]}"),
+            new ToolCall("tag_documents", "{\"project\":\"secret\",\"query\":\"leak\",\"tags\":[\"t\"]}"),
+            new ToolCall("untag_documents", "{\"project\":\"secret\",\"doc_ids\":[\"doc1\"],\"tags\":[\"t\"]}"),
+            new ToolCall("untag_documents", "{\"project\":\"secret\",\"query\":\"leak\",\"tags\":[\"t\"]}"));
+
+    @Test
+    public void test_a_granted_project_closed_to_the_mcp_is_forbidden_on_every_tool_taking_a_project() throws Exception {
+        closedToMcp.add("secret");
+        serveAs("local", "open", "secret");
+
+        for (ToolCall toolCall : CALLS_ON_THE_SECRET_PROJECT) {
+            JsonNode response = call("local", toolCall.tool(), toolCall.arguments());
+
+            assertThat(response.at("/result/isError").asBoolean()).as(toolCall.toString()).isTrue();
+            assertThat(response.at("/result/content/0/text").asText()).as(toolCall.toString())
+                                                                       .isEqualTo("forbidden: secret");
+        }
+        verifyNoInteractions(indexer);
+    }
+
+    // This test ensures that further developed tools will be tested against a restricted project to ensure it doesn't access it by mistake
+    // If this test is failing, it means you need to add it to CALLS_ON_THE_SECRET_PROJECT. Make sure that your tool enforces the restriction of the project
+    @Test
+    public void test_every_tool_taking_a_project_is_tried_against_a_closed_project() {
+        Set<String> toolsTakingAProject = mcpTools().stream().filter(tool -> tool.inputSchema().at("/properties/project").isObject())
+                                                   .map(McpTool::name).collect(Collectors.toSet());
+        Set<String> toolsTried = CALLS_ON_THE_SECRET_PROJECT.stream().map(ToolCall::tool).collect(Collectors.toSet());
+
+        Set<String> toolsNotTried = new HashSet<>(toolsTakingAProject);
+        toolsNotTried.removeAll(toolsTried);
+
+        assertThat(toolsNotTried).as("tools taking a project that CALLS_ON_THE_SECRET_PROJECT does not try").isEmpty();
+    }
+
+    // Every spelling the router resolves to the MCP resource must reach the filter as /api/mcp, or a closed project
+    // would be listed to a client that only changed how it writes the path.
+    @Test
+    public void test_the_project_scope_applies_whatever_spelling_of_the_mcp_path_reaches_the_resource() throws Exception {
+        closedToMcp.add("secret");
+        serveAs("local", "open", "secret");
+        String body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"list_projects\"}}";
+
+        for (String path : List.of("/api/mcp?x=1", "/api/./mcp", "/api/%6dcp")) {
+            JsonNode projects = payload(MAPPER.readTree(
+                    post(path, body).withPreemptiveAuthentication("local", "").response().content()));
+
+            assertThat(projects.size()).as(path).isEqualTo(1);
+            assertThat(projects.at("/0/name").asText()).as(path).isEqualTo("open");
+        }
+    }
+
+    @Test
+    public void test_a_key_scope_and_the_mcp_flag_both_apply() throws Exception {
+        closedToMcp.add("secret");
+        // jane is granted both projects, secret is closed to the MCP, and the key reaches only open and secret
+        DatashareUser jane = new DatashareUser(localUser("local", "open", "secret", "other"));
+        serveAsUser(new ScopedUser(jane, List.of("open", "secret")));
+
+        JsonNode projects = payload(call("local", "list_projects", "{}"));
+
+        assertThat(projects.size()).isEqualTo(1);
+        assertThat(projects.at("/0/name").asText()).isEqualTo("open");
+    }
+
+    @Test
+    public void test_a_key_scope_still_narrows_a_project_open_to_the_mcp() throws Exception {
+        DatashareUser jane = new DatashareUser(localUser("local", "open", "other"));
+        serveAsUser(new ScopedUser(jane, List.of("other")));
+
+        JsonNode response = call("local", "search_documents", "{\"project\":\"open\",\"query\":\"x\"}");
+
+        assertThat(response.at("/result/content/0/text").asText()).isEqualTo("forbidden: open");
+    }
+
+    @Test
+    public void test_list_tasks_hides_the_tasks_of_a_project_closed_to_the_mcp() throws Exception {
+        closedToMcp.add("secret");
+        serveAs("local", "open", "secret");
+        Task<?> onOpen = new Task<>("org.icij.datashare.tasks.ScanTask", localUser("local"), Map.of("defaultProject", "open"));
+        Task<?> onSecret = new Task<>("org.icij.datashare.tasks.ScanTask", localUser("local"), Map.of("defaultProject", "secret"));
+        when(taskManager.getTasks(any(TaskFilters.class))).thenAnswer(call -> java.util.stream.Stream.of(onOpen, onSecret));
+        when(batchSearchRepository.getRecords(any(), any())).thenReturn(List.of());
+
+        assertThat(ids(payload(call("local", "list_tasks", "{}")))).containsOnly(onOpen.id);
+    }
+
+    @Test
+    public void test_the_entities_index_of_a_project_closed_to_the_mcp_is_forbidden() throws Exception {
+        closedToMcp.add("secret");
+        serveAs("local", "secret");
+
+        JsonNode response = call("local", "search_documents", "{\"project\":\"secret.entities\",\"query\":\"x\"}");
+
+        assertThat(response.at("/result/isError").asBoolean()).isTrue();
+        assertThat(response.at("/result/content/0/text").asText()).isEqualTo("forbidden: secret.entities");
+        verifyNoInteractions(indexer);
+    }
+
+    @Test
+    public void test_the_entities_index_of_a_project_open_to_the_mcp_is_searched() throws Exception {
+        serveAs("local", "open");
+        when(indexer.executeRaw(eq("POST"), eq("open.entities/_search?preference=local"), any())).thenReturn(ES_RESPONSE);
+
+        JsonNode result = payload(call("local", "search_documents", "{\"project\":\"open.entities\",\"query\":\"x\"}"));
+
+        assertThat(result.get("total").asLong()).isEqualTo(1);
     }
 
     private static final String ES_RESPONSE = """
@@ -589,6 +756,17 @@ public class McpToolsTest extends AbstractProdWebServerTest {
 
         assertThat(tasks.size()).isEqualTo(1);
         assertThat(tasks.at("/0/id").asText()).isEqualTo(mine.id);
+    }
+
+    @Test
+    public void test_list_tasks_keeps_a_task_naming_no_project_for_a_session_user() throws Exception {
+        serveAs("local", "foo");
+        Task<?> onNoProject = new Task<>("org.icij.datashare.tasks.ScanTask", localUser("local"), Map.of());
+        when(taskManager.getTasks(any(TaskFilters.class))).thenAnswer(call -> java.util.stream.Stream.of(onNoProject));
+        when(batchSearchRepository.getRecords(any(), any())).thenReturn(List.of());
+
+        // a scope refusing the empty project list, as an API key does, would hide it
+        assertThat(ids(payload(call("local", "list_tasks", "{}")))).containsOnly(onNoProject.id);
     }
 
     @Test
@@ -1076,7 +1254,8 @@ public class McpToolsTest extends AbstractProdWebServerTest {
 
         assertThat(response.at("/error/code").asInt()).isEqualTo(-32602);
         assertThat(response.at("/error/message").asText()).contains("doc_ids").contains("query");
-        verifyNoInteractions(repository, indexer);
+        verifyOnlyTheProjectLookupReachedTheRepository();
+        verifyNoInteractions(indexer);
     }
 
     @Test
@@ -1088,7 +1267,8 @@ public class McpToolsTest extends AbstractProdWebServerTest {
 
         assertThat(response.at("/error/code").asInt()).isEqualTo(-32602);
         assertThat(response.at("/error/message").asText()).contains("doc_ids").contains("query");
-        verifyNoInteractions(repository, indexer);
+        verifyOnlyTheProjectLookupReachedTheRepository();
+        verifyNoInteractions(indexer);
     }
 
     @Test
@@ -1166,7 +1346,7 @@ public class McpToolsTest extends AbstractProdWebServerTest {
         assertThat(response.at("/result/isError").asBoolean()).isTrue();
         assertThat(response.at("/result/content/0/text").asText()).contains("nothing was saved in the database").contains("retry");
         assertThat(response.toString()).excludes("elasticsearch:9200");
-        verifyNoInteractions(repository);
+        verifyOnlyTheProjectLookupReachedTheRepository();
     }
 
     @Test
@@ -1181,7 +1361,7 @@ public class McpToolsTest extends AbstractProdWebServerTest {
         assertThat(response.at("/result/isError").asBoolean()).isTrue();
         assertThat(response.at("/result/content/0/text").asText()).contains("nothing was removed from the database").contains("retry");
         assertThat(response.toString()).excludes("elasticsearch:9200");
-        verifyNoInteractions(repository);
+        verifyOnlyTheProjectLookupReachedTheRepository();
     }
 
     // The Elasticsearch client throws ElasticsearchException, a RuntimeException, for index_not_found and for a
@@ -1226,7 +1406,8 @@ public class McpToolsTest extends AbstractProdWebServerTest {
 
         assertThat(response.at("/result/isError").asBoolean()).isTrue();
         assertThat(response.at("/result/content/0/text").asText()).isEqualTo("forbidden: bar");
-        verifyNoInteractions(repository, indexer);
+        verifyOnlyTheProjectLookupReachedTheRepository();
+        verifyNoInteractions(indexer);
     }
 
     @Test
@@ -1237,7 +1418,8 @@ public class McpToolsTest extends AbstractProdWebServerTest {
                                  "{\"project\":\"bar\",\"doc_ids\":[\"doc1\"],\"tags\":[\"invoice\"]}");
 
         assertThat(response.at("/result/content/0/text").asText()).isEqualTo("forbidden: bar");
-        verifyNoInteractions(repository, indexer);
+        verifyOnlyTheProjectLookupReachedTheRepository();
+        verifyNoInteractions(indexer);
     }
 
     private String manyTags(int count) {
@@ -1271,7 +1453,8 @@ public class McpToolsTest extends AbstractProdWebServerTest {
 
         assertThat(response.at("/error/code").asInt()).isEqualTo(-32602);
         assertThat(response.toString()).excludes("document_tag");
-        verifyNoInteractions(repository, indexer);
+        verifyOnlyTheProjectLookupReachedTheRepository();
+        verifyNoInteractions(indexer);
     }
 
     // Hasher.SHA_512 produces 128 character ids, wider than document_tag.doc_id, and SQLite stores them anyway.
@@ -1319,7 +1502,8 @@ public class McpToolsTest extends AbstractProdWebServerTest {
                                                            + ",\"tags\":[\"invoice\"]}");
 
         assertThat(response.at("/error/code").asInt()).isEqualTo(-32602);
-        verifyNoInteractions(repository, indexer);
+        verifyOnlyTheProjectLookupReachedTheRepository();
+        verifyNoInteractions(indexer);
     }
 
     // The product is what bounds the work: one row per pair. 10000 x 100 is a million rows and took 29 seconds
@@ -1333,7 +1517,8 @@ public class McpToolsTest extends AbstractProdWebServerTest {
 
         assertThat(response.at("/error/code").asInt()).isEqualTo(-32602);
         assertThat(response.at("/error/message").asText()).contains("1000000");
-        verifyNoInteractions(repository, indexer);
+        verifyOnlyTheProjectLookupReachedTheRepository();
+        verifyNoInteractions(indexer);
     }
 
     @Test
@@ -1373,7 +1558,8 @@ public class McpToolsTest extends AbstractProdWebServerTest {
                            .at("/error/code").asInt()).isEqualTo(-32602);
         assertThat(call("local", "tag_documents", "{\"doc_ids\":[\"doc1\"],\"tags\":[\"a\"]}")
                            .at("/error/code").asInt()).isEqualTo(-32602);
-        verifyNoInteractions(repository, indexer);
+        verifyOnlyTheProjectLookupReachedTheRepository();
+        verifyNoInteractions(indexer);
     }
 
     @Test
@@ -1458,7 +1644,7 @@ public class McpToolsTest extends AbstractProdWebServerTest {
         JsonNode response = call("local", "list_tags", "{\"project\":\"bar\"}");
 
         assertThat(response.at("/result/content/0/text").asText()).isEqualTo("forbidden: bar");
-        verifyNoInteractions(repository);
+        verifyOnlyTheProjectLookupReachedTheRepository();
     }
 
     @Test
@@ -1467,7 +1653,7 @@ public class McpToolsTest extends AbstractProdWebServerTest {
 
         assertThat(call("local", "list_tags", "{\"project\":\"foo\",\"size\":501}").at("/error/code").asInt())
                 .isEqualTo(-32602);
-        verifyNoInteractions(repository);
+        verifyOnlyTheProjectLookupReachedTheRepository();
     }
 
     @Test
