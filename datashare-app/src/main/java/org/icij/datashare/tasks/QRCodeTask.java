@@ -45,9 +45,9 @@ public class QRCodeTask extends DefaultTask<Long> implements UserTask, Cancellab
     private final Function<Double, Void> updateCallback;
     private final String scrollDuration;
     private final int scrollSize;
-    private final QRCodeCounters counters = new QRCodeCounters();
     private final ImageReferenceSpool spool;
-    private final QRCodeImageDecoder imageDecoder;
+    private final SourceExtractor sourceExtractor;
+    private final Project project;
     private volatile Thread taskThread;
     private volatile boolean isCancelRequested;
     private volatile boolean shouldRequeue;
@@ -71,17 +71,18 @@ public class QRCodeTask extends DefaultTask<Long> implements UserTask, Cancellab
         this.scrollSize = scrollSize(propertiesProvider);
         DocumentQueue<String> queue = imageReferenceQueue(factory, propertiesProvider, projectName);
         this.spool = new ImageReferenceSpool(queue, indexer, projectName);
-        SourceExtractor sourceExtractor = sourceExtractorFactory.apply(propertiesProvider);
-        Project project = Project.project(projectName);
-        this.imageDecoder = new QRCodeImageDecoder(indexer, sourceExtractor, project, counters);
+        this.sourceExtractor = sourceExtractorFactory.apply(propertiesProvider);
+        this.project = Project.project(projectName);
     }
 
     @Override
     public Long call() throws Exception {
         taskThread = Thread.currentThread();
+        QRCodeCounters counters = new QRCodeCounters();
+        QRCodeImageDecoder imageDecoder = new QRCodeImageDecoder(indexer, sourceExtractor, project, counters);
         prepareProjectIndex();
         long total = spool.fill(scrollDuration, scrollSize);
-        decodeSpooledImages(total);
+        decodeSpooledImages(imageDecoder, total);
         counters.logSummary(projectName);
         return counters.decodedCount();
     }
@@ -125,7 +126,7 @@ public class QRCodeTask extends DefaultTask<Long> implements UserTask, Cancellab
         indexer.createIndex(projectName);
     }
 
-    private void decodeSpooledImages(long total) {
+    private void decodeSpooledImages(QRCodeImageDecoder imageDecoder, long total) {
         long processedCount = 0;
         for (DocReference reference = spool.next(); reference != null; reference = spool.next()) {
             throwIfCancelled();
