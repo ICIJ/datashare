@@ -164,7 +164,7 @@ public class TaskResource {
 
     @Operation(description = "Create a task with JSON body",
             requestBody = @RequestBody(description = "the task creation body", required = true,
-                    content = @Content(schema = @Schema(implementation = Task.class))),
+                    content = @Content(schema = @Schema(implementation = TaskCreationRequest.class))),
             parameters = {@Parameter(name = "group", description = "group id", in = ParameterIn.QUERY)})
     @ApiResponse(responseCode = "201", description = "the task has been created",
             content = @Content(schema = @Schema(implementation = TaskResponse.class)))
@@ -176,30 +176,30 @@ public class TaskResource {
             description = "the task is a Datashare pipeline task and the server is not in LOCAL or EMBEDDED mode")
     @ApiResponse(responseCode = "404", description = "returns 404 if the task doesn't exist")
     @Put("/:id")
-    public <V extends Serializable> Payload createTask(
+    public Payload createTask(
             @Parameter(name = "id", description = "task id", required = true, in = ParameterIn.PATH) String id,
-            Context context, Task<V> taskView) throws IOException {
+            Context context, TaskCreationRequest request) throws IOException {
         Group taskGroup = Optional.ofNullable(context.get("group")).map(Group::new).orElse(null);
-        if (taskView == null || id == null || !Objects.equals(taskView.id, id)) {
+        if (request == null || id == null || !Objects.equals(request.id(), id)) {
             return new JsonPayload(400, new ErrorResponse(
                     "body should contain a taskView, URL id should be present and equal to body id"));
         }
-        if (taskView.name == null) {
+        if (request.name() == null) {
             return new JsonPayload(400, new ErrorResponse("body should contain a task name"));
         }
-        if (taskView.args.containsKey("batchDownload") || taskView.args.containsKey("batchRecord")) {
+        HashMap<String, Object> args = request.args() == null ? new HashMap<>() : new HashMap<>(request.args());
+        if (args.containsKey("batchDownload") || args.containsKey("batchRecord")) {
             return new JsonPayload(400, new ErrorResponse(
                     "batch downloads and batch searches must be created with their dedicated endpoints"));
         }
-        if (DatashareTaskFactory.TASK_NAMES.contains(taskView.name)) {
+        if (DatashareTaskFactory.TASK_NAMES.contains(request.name())) {
             modeVerifier.checkAllowedMode(Mode.LOCAL, Mode.EMBEDDED);
         }
-        List<String> projectIds = TaskFinder.projectIdsOf(taskView);
+        Task<HashMap<String, Object>> task = new Task<>(request.id(), request.name(), taskUser(context), args);
         User creator = (User) context.currentUser();
-        if (isOutOfScope(creator, projectIds)) {
+        if (isOutOfScope(creator, TaskFinder.projectIdsOf(task))) {
             return PayloadFormatter.error(Authorizer.INSUFFICIENT_ROLE, HttpStatus.FORBIDDEN);
         }
-        Task<V> task = new Task<>(taskView.id, taskView.name, taskUser(context), taskView.args);
         try {
             return new JsonPayload(201,
                                    new TaskResponse(notFoundIfUnknown(() -> taskManager.startTask(task, taskGroup))));

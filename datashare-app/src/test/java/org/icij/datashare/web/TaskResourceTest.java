@@ -1078,6 +1078,35 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     }
 
     @Test
+    public void test_create_new_task_with_plain_list_and_object_args() throws Exception {
+        put("/api/task/plain_id", """
+            {"id":"plain_id","name":"my.python.task",
+            "args":{"defaultProject":"local-datashare","docs":["d1","d2"],"config":{"model":"m"}}}""")
+                .should().respond(201);
+
+        Task<?> task = taskManager.getTask("plain_id");
+        assertThat(task.args.get("docs")).isInstanceOf(List.class);
+        assertThat((List<?>) task.args.get("docs")).isEqualTo(List.of("d1", "d2"));
+        assertThat(task.args.get("config")).isInstanceOf(Map.class);
+        assertThat(((Map<?, ?>) task.args.get("config")).get("model")).isEqualTo("m");
+    }
+
+    @Test
+    public void test_create_new_task_from_python_client_body() {
+        put("/api/task/py_id", """
+            {"@type":"Task","id":"py_id","name":"my.python.task",
+            "args":{"defaultProject":"local-datashare","docs":["d1"]},"state":"CREATED"}""")
+                .should().respond(201);
+    }
+
+    @Test
+    public void test_create_new_task_without_args() {
+        put("/api/task/no_args_id", """
+            {"id":"no_args_id","name":"my.python.task"}""")
+                .should().respond(201);
+    }
+
+    @Test
     public void test_create_new_task_with_batch_download_returns_400() throws Exception {
         BatchDownload batchDownload = new BatchDownload(List.of(project("local-datashare")), local(), "*");
         put("/api/task/my_batch_download_id", JsonObjectMapper.writeValueAsString(
