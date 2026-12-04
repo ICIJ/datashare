@@ -1169,6 +1169,9 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
             @Override
             public Map<String, Object> prepare(Map<String, Object> args, User user) throws InvalidTaskArgs {
+                if (args.containsKey("user")) {
+                    throw new InvalidTaskArgs("user in args");
+                }
                 if (!args.containsKey("lang")) {
                     throw new InvalidTaskArgs("missing lang");
                 }
@@ -1454,7 +1457,6 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
                 Map.of("project", "local-datashare", "lang", "en", "user", Map.of("id", "mallory"))))
                 .should().respond(201);
 
-        assertThat(taskManager.getTask("test.spec-1").args).excludes(entry("user", Map.of("id", "mallory")));
         assertThat(taskManager.getTask("test.spec-1").getUser()).isEqualTo(local());
     }
 
