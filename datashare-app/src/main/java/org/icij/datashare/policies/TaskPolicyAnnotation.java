@@ -65,8 +65,8 @@ public class TaskPolicyAnnotation implements ApplyAroundAnnotation<TaskPolicy>, 
 
     @Override
     public boolean canCreate(DatashareUser user, Collection<String> projectIds, Role role) {
-        return !projectIds.isEmpty()
-                && projectIds.stream().allMatch(id -> authorizer.can(user, Domain.DEFAULT, id, role));
+        return !projectIds.isEmpty() &&
+               projectIds.stream().allMatch(id -> authorizer.can(user, Domain.DEFAULT, id, role));
     }
 
     @Override

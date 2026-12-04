@@ -2,7 +2,6 @@ package org.icij.datashare.tasks;
 
 import com.google.inject.Singleton;
 import org.icij.datashare.extension.ExtensionLoader;
-
 import java.io.FileNotFoundException;
 import java.util.Map;
 import java.util.Optional;
@@ -16,8 +15,9 @@ public class TaskSpecRegistry {
     public void register(TaskSpec spec) {
         specs.merge(spec.name(), spec, (existing, candidate) -> {
             if (existing.getClass() != candidate.getClass()) {
-                throw new IllegalStateException("task spec " + candidate.name() + " is declared by both "
-                        + existing.getClass().getName() + " and " + candidate.getClass().getName());
+                throw new IllegalStateException(
+                        "task spec " + candidate.name() + " is declared by both " + existing.getClass().getName() +
+                        " and " + candidate.getClass().getName());
             }
             return candidate;
         });
@@ -27,8 +27,8 @@ public class TaskSpecRegistry {
         return Optional.ofNullable(specs.get(name));
     }
 
-    public void load(ExtensionLoader loader, Function<Class<? extends TaskSpec>, TaskSpec> factory)
-            throws FileNotFoundException {
+    public void load(ExtensionLoader loader, Function<Class<? extends TaskSpec>, TaskSpec> factory) throws
+            FileNotFoundException {
         loader.load(cls -> register(factory.apply(cls.asSubclass(TaskSpec.class))), TaskSpec.class::isAssignableFrom);
     }
 }

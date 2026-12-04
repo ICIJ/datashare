@@ -211,8 +211,8 @@ public class TaskResource {
             projectIds = List.of(propertiesProvider.get(DEFAULT_PROJECT_OPT).orElse(DEFAULT_DEFAULT_PROJECT));
         }
         User creator = (User) context.currentUser();
-        if (isOutOfScope(creator, projectIds)
-                || !taskPolicyChecker.canCreate((DatashareUser) creator, projectIds, Role.PROJECT_MEMBER)) {
+        if (isOutOfScope(creator, projectIds) ||
+            !taskPolicyChecker.canCreate((DatashareUser) creator, projectIds, Role.PROJECT_MEMBER)) {
             return PayloadFormatter.error(Authorizer.INSUFFICIENT_ROLE, HttpStatus.FORBIDDEN);
         }
         try {
@@ -235,8 +235,8 @@ public class TaskResource {
             return new JsonPayload(400, new ErrorResponse("task args should contain a project"));
         }
         User creator = (User) context.currentUser();
-        if (isOutOfScope(creator, projectIds)
-                || !taskPolicyChecker.canCreate((DatashareUser) creator, projectIds, spec.requiredRole())) {
+        if (isOutOfScope(creator, projectIds) ||
+            !taskPolicyChecker.canCreate((DatashareUser) creator, projectIds, spec.requiredRole())) {
             return PayloadFormatter.error(Authorizer.INSUFFICIENT_ROLE, HttpStatus.FORBIDDEN);
         }
         Map<String, Object> prepared;
@@ -246,8 +246,7 @@ public class TaskResource {
             return new JsonPayload(400, new ErrorResponse(e.getMessage()));
         }
         Group group = spec.group().map(Group::new).orElse(queryGroup);
-        Task<Serializable> task =
-                new Task<>(request.id(), request.name(), taskUser(context), new HashMap<>(prepared));
+        Task<Serializable> task = new Task<>(request.id(), request.name(), taskUser(context), new HashMap<>(prepared));
         try {
             return new JsonPayload(201, new TaskResponse(notFoundIfUnknown(() -> taskManager.startTask(task, group))));
         } catch (TaskAlreadyExists e) {
