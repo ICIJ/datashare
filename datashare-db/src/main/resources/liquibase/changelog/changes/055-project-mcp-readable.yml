@@ -1,0 +1,23 @@
+databaseChangeLog:
+  - changeSet:
+      id: 99
+      author: lschimchowitsch
+      dbms: postgresql
+      changes:
+        - addColumn:
+            tableName: project
+            column:
+              name: mcp_readable
+              type: boolean
+              defaultValueBoolean: false
+              constraints:
+                nullable: false
+  # On SQLite, addColumn silently ignores "defaultValueBoolean" and "nullable: false" instead of refusing them: the
+  # column is created without default and nullable.
+  - changeSet:
+      id: 100
+      author: lschimchowitsch
+      dbms: sqlite
+      changes:
+        - sql:
+            sql: ALTER TABLE project ADD COLUMN mcp_readable BOOLEAN NOT NULL DEFAULT 0

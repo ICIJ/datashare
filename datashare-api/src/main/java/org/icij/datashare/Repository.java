@@ -81,13 +81,40 @@ public interface Repository {
 
     boolean deleteAll(String projectId);
 
+    /**
+     * This method should not be used by other services. ProjectAccessService is available for that
+     * @param projectId
+     * @return
+     */
     Project getProject(String projectId);
 
+    /**
+     * This method should not be used by other services. ProjectAccessService is available for that
+     * @return
+     */
     List<Project> getProjects();
 
+    /**
+     * This method should not be used by other services. ProjectAccessService is available for that
+     * @param projectIds
+     * @return
+     */
     List<Project> getProjects(List<String> projectIds);
 
+    /**
+     * Saves the project in the repository. Implementation should not set or reset the Mcp accessibility. It should be
+     * handled in {@link #setProjectMcpReadable(String, boolean)}
+     * @param project
+     * @return
+     */
     boolean save(Project project);
+
+    /**
+     * Opens or closes the project to MCP. Returns false if the project does not exist
+     * @param projectId
+     * @param mcpReadable
+     */
+    boolean setProjectMcpReadable(String projectId, boolean mcpReadable);
 
     List<PathBanner> getPathBanners(Project prj, String pathPrefix);
 

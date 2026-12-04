@@ -47,6 +47,7 @@ import static org.icij.datashare.text.Project.isAllowed;
 @Singleton
 @Prefix("/api/project")
 public class ProjectResource {
+    private static final Logger LOGGER = LoggerFactory.getLogger(ProjectResource.class);
     private static final String NAME_ERROR = "`name` must match " + Project.NAME_REGEX;
     private final Repository repository;
     private final Indexer indexer;
@@ -181,6 +182,49 @@ public class ProjectResource {
         return new Payload(effectiveProject).withCode(HttpStatus.OK);
     }
 
+    @Operation(description =
+            "Opens or closes a project to the MCP endpoint. A project is closed until a PROJECT_ADMIN opens it. " +
+            "This route is the only way to change it: a regular project update leaves it as it is.",
+            parameters = @Parameter(name = "id", description = "project id", in = ParameterIn.PATH),
+            requestBody = @RequestBody(required = true, content = @Content(mediaType = "application/json",
+                    schema = @Schema(implementation = McpReadableRequest.class))))
+    @ApiResponse(responseCode = "200", description = "returns the project in its new state")
+    @ApiResponse(responseCode = "400", description = "if the body is not JSON or has no boolean `mcpReadable`")
+    @ApiResponse(responseCode = "403", description = "if the user lacks PROJECT_ADMIN on the project id")
+    @ApiResponse(responseCode = "404", description = "if the project does not exist or is not accessible to the user")
+    @Patch("/:id/mcp")
+    @Policy(role = Role.PROJECT_ADMIN, idParam = "id")
+    public Payload projectMcpReadableUpdate(String id, Context context) {
+        McpReadableRequest request;
+        try {
+            request = context.extract(McpReadableRequest.class);
+        } catch (IllegalArgumentException e) {
+            LOGGER.debug("Malformed body on PATCH /api/project/:id/mcp", e);
+            return PayloadFormatter.error("Malformed body", HttpStatus.BAD_REQUEST);
+        } catch (IOException e) {
+            LOGGER.debug("Error reading body on PATCH /api/project/:id/mcp", e);
+            return PayloadFormatter.error("Error reading body", HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+        if (request == null || request.mcpReadable() == null) {
+            return PayloadFormatter.error("`mcpReadable` must be a boolean.", HttpStatus.BAD_REQUEST);
+        }
+        Project project = getUserProject((DatashareUser) context.currentUser(), id);
+        if (project == null || !repository.setProjectMcpReadable(id, request.mcpReadable())) {
+            return PayloadFormatter.error("Project not found", HttpStatus.NOT_FOUND);
+        }
+        return new Payload(project.withMcpReadable(request.mcpReadable()));
+    }
+
+    @Operation(description = "Preflight project mcp option request",
+            parameters = @Parameter(name = "id", description = "project id", in = ParameterIn.PATH))
+    @ApiResponse(responseCode = "200", description = "returns 200 with OPTIONS and PATCH")
+    @Options("/:id/mcp")
+    public Payload projectMcpReadableOptions(String id) {
+        return ok().withAllowMethods("OPTIONS", "PATCH").withAllowHeaders("content-type");
+    }
+
+    public record McpReadableRequest(Boolean mcpReadable) {}
+
     @Operation(description = "Deletes the project, its elasticsearch index, its tasks, its batch searches and " +
                              "its path banners.", parameters = {@Parameter(name = "id", description = "project id")})
     @ApiResponse(responseCode = "204", description = "if project is deleted")
@@ -205,7 +249,7 @@ public class ProjectResource {
             // only reached when another request deletes, between both reads, a project whose name a cleanup refuses
             return PayloadFormatter.error(e.getMessage(), HttpStatus.BAD_REQUEST);
         }
-        LoggerFactory.getLogger(getClass()).info("Deleted project {}: {}", id, deleted);
+        LOGGER.info("Deleted project {}: {}", id, deleted);
         if (!deleted.dbDeleted() || !deleted.indexDeleted() || !deleted.casbinDeleted() ||
             !deleted.inventoryDeleted() || !deleted.tasksDeleted()) {
             return PayloadFormatter.error("Unable to delete the project", HttpStatus.INTERNAL_SERVER_ERROR);
@@ -245,7 +289,6 @@ public class ProjectResource {
         if (user.scope() instanceof ProjectScope.Only) {
             return PayloadFormatter.error(Authorizer.INSUFFICIENT_ROLE, HttpStatus.FORBIDDEN);
         }
-        Logger logger = LoggerFactory.getLogger(getClass());
         // reduce(), not anyMatch(): every project must be attempted before the status is decided
         boolean allDeleted = getUserProjects(user).stream().map(project -> {
             try {
@@ -254,9 +297,9 @@ public class ProjectResource {
                 throw new RuntimeException(e);
             }
         }).reduce(true, Boolean::logicalAnd);
-        logger.info("Stopping tasks : {}", taskManager.stopTasks(user));
+        LOGGER.info("Stopping tasks : {}", taskManager.stopTasks(user));
         taskManager.awaitTermination(taskManager.getTerminationPollingInterval() * 2, MILLISECONDS);
-        logger.info("Deleted tasks : {}", !taskManager.clearDoneTasks().isEmpty());
+        LOGGER.info("Deleted tasks : {}", !taskManager.clearDoneTasks().isEmpty());
         if (!allDeleted) {
             return PayloadFormatter.error("Unable to delete the projects", HttpStatus.INTERNAL_SERVER_ERROR);
         }
@@ -288,8 +331,7 @@ public class ProjectResource {
         }
         if (!repository.deleteAll(project.getId())) {
             // the stale row makes projectExists answer 409 to every retry, so leave a trace of it
-            LoggerFactory.getLogger(getClass())
-                         .error("could not roll back project row for {} after index creation failed", project.getId());
+            LOGGER.error("could not roll back project row for {} after index creation failed", project.getId());
         }
         return false;
     }
@@ -300,7 +342,7 @@ public class ProjectResource {
             return true;
         } catch (RuntimeException | IOException e) {
             // the ES indexer reports failures as ConfigurationException, a RuntimeException
-            LoggerFactory.getLogger(getClass()).error("cannot create the index for project {}", name, e);
+            LOGGER.error("cannot create the index for project {}", name, e);
             return false;
         }
     }
