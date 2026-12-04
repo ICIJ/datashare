@@ -46,8 +46,11 @@ class ImageReferenceSpool {
 
     private Indexer.Searcher imagesSortedByRoot(int scrollSize) {
         List<String> indices = List.of(projectName);
-        Indexer.Searcher searcher = indexer.search(indices, Document.class).withPrefixQuery("contentType", "image/");
-        searcher.withDocValues("rootDocument").limit(scrollSize).sort("rootDocument", Indexer.Searcher.SortOrder.ASC);
+        Indexer.QueryBuilderSearcher searcher = indexer.search(indices, Document.class);
+        searcher.withPrefixQuery("contentType", "image/");
+        searcher.withDocValues("rootDocument");
+        searcher.limit(scrollSize);
+        searcher.sort("rootDocument", Indexer.Searcher.SortOrder.ASC);
         return searcher;
     }
 

@@ -2,7 +2,6 @@ package org.icij.datashare.tasks;
 
 import com.google.inject.Inject;
 import com.google.inject.assistedinject.Assisted;
-import org.icij.datashare.FatalStageException;
 import org.icij.datashare.PipelineHelper;
 import org.icij.datashare.PropertiesProvider;
 import org.icij.datashare.Stage;
@@ -58,7 +57,6 @@ public class QRCodeTask extends DefaultTask<Long> implements UserTask, Cancellab
         this(factory, indexer, SourceExtractor::new, taskView, updateCallback);
     }
 
-    // Five parameters: the four of the Guice constructor, plus the source extractor that the tests replace with a spy.
     QRCodeTask(DocumentCollectionFactory<String> factory, Indexer indexer,
                Function<PropertiesProvider, SourceExtractor> sourceExtractorFactory, Task<Long> taskView,
                Function<Double, Void> updateCallback) {
@@ -121,7 +119,7 @@ public class QRCodeTask extends DefaultTask<Long> implements UserTask, Cancellab
     // createIndex on an existing index adds the mapping fields created after it, the qr codes field among them
     private void prepareProjectIndex() throws IOException {
         if (!indexer.exists(projectName)) {
-            throw new FatalStageException("project %s has no index".formatted(projectName));
+            throw new IllegalArgumentException("project %s has no index".formatted(projectName));
         }
         indexer.createIndex(projectName);
     }
