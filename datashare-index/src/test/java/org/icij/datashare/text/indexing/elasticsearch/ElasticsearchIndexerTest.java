@@ -235,6 +235,25 @@ public class ElasticsearchIndexerTest {
     }
 
     @Test
+    public void test_update_unless_metadata_set_sets_the_metadata_and_fields_once() throws IOException {
+        Document root = createDoc("onceRoot").build();
+        indexer.add(es.getIndexName(), root);
+        indexer.add(es.getIndexName(), createDoc("onceChild").withParentId(root.getId()).withRootId(root.getId())
+                                                            .with("before").build());
+
+        boolean first = indexer.updateUnlessMetadataSet(es.getIndexName(), "onceChild", root.getId(), "marker",
+                                                        List.of("a"), Map.of("content", "first"));
+        boolean second = indexer.updateUnlessMetadataSet(es.getIndexName(), "onceChild", root.getId(), "marker",
+                                                         List.of("b"), Map.of("content", "second"));
+
+        Document updated = (Document) indexer.get(es.getIndexName(), "onceChild", root.getId());
+        assertThat(first).isTrue();
+        assertThat(second).isFalse();
+        assertThat(updated.getContent()).isEqualTo("first");
+        assertThat(updated.getMetadata().get("marker")).isEqualTo(List.of("a"));
+    }
+
+    @Test
     public void test_search_no_results() throws IOException {
         List<? extends Entity> lst = indexer.search(singletonList(es.getIndexName()), Document.class).execute().collect(toList());
         assertThat(lst).isEmpty();
