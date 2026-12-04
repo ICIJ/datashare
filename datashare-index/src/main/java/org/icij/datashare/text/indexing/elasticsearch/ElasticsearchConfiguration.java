@@ -177,7 +177,9 @@ public class ElasticsearchConfiguration {
         JsonNode mappings = mapper.readTree(getResourceContent(MAPPING_RESOURCE_NAME));
         JsonNode field = mappings.at("/properties/metadata/properties/" + QR_CODES_FIELD);
         ObjectNode body = mapper.createObjectNode();
-        ObjectNode metadataProperties = body.putObject("properties").putObject("metadata").putObject("properties");
+        ObjectNode properties = body.putObject("properties");
+        ObjectNode metadata = properties.putObject("metadata");
+        ObjectNode metadataProperties = metadata.putObject("properties");
         metadataProperties.set(QR_CODES_FIELD, field);
         return mapper.writeValueAsString(body);
     }
