@@ -100,7 +100,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
         pipelineRegistry.register(EmailPipeline.class);
         LocalUserFilter localUserFilter = new LocalUserFilter(getDefaultPropertiesProvider(), jooqRepository);
         configure(routes -> routes
-                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter(localUserFilter)
         );
         TestTaskUtils.init(taskFactory);
@@ -368,7 +368,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     public void test_index_file_forbidden_in_server_mode() {
         configure(routes -> {
             PropertiesProvider propertiesProvider = new PropertiesProvider(Map.of("mode", Mode.SERVER.name()));
-            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder);
+            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry());
             BasicAuthFilter basicAuthFilter = new BasicAuthFilter("/", "icij", singleUser(local()));
             routes.filter(basicAuthFilter).add(taskResource);
         });
@@ -382,7 +382,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     public void test_index_forbidden_in_server_mode() {
         configure(routes -> {
             PropertiesProvider propertiesProvider = new PropertiesProvider(Map.of("mode", Mode.SERVER.name()));
-            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder);
+            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry());
             BasicAuthFilter basicAuthFilter = new BasicAuthFilter("/", "icij", singleUser(local()));
             routes.filter(basicAuthFilter).add(taskResource);
         });
@@ -558,7 +558,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     public void test_scan_forbidden_in_server_mode() {
         configure(routes -> {
             PropertiesProvider propertiesProvider = new PropertiesProvider(Map.of("mode", Mode.SERVER.name()));
-            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder);
+            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry());
             BasicAuthFilter basicAuthFilter = new BasicAuthFilter("/", "icij", singleUser(local()));
             routes.filter(basicAuthFilter).add(taskResource);
         });
@@ -596,7 +596,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     public void test_digest_project_name_is_not_set_with_no_digest_project() throws IOException, InterruptedException {
         PropertiesProvider propertiesProvider = new PropertiesProvider(Map.of("noDigestProject", "true", "digestProjectName", "local-datashare"));
         configure(routes -> routes
-                .add(new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter(new LocalUserFilter(propertiesProvider, jooqRepository)));
         String body = "{\"options\":{\"filter\": true, \"defaultProject\": \"foo\"}}";
         String path = Objects.requireNonNull(getClass().getResource("/docs/")).getPath();
@@ -642,7 +642,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     public void test_findNames_forbidden_in_server_mode() {
         configure(routes -> {
             PropertiesProvider propertiesProvider = new PropertiesProvider(Map.of("mode", Mode.SERVER.name()));
-            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder);
+            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry());
             BasicAuthFilter basicAuthFilter = new BasicAuthFilter("/", "icij", singleUser(local()));
             routes.filter(basicAuthFilter).add(taskResource);
         });
@@ -809,7 +809,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
         configure(routes -> routes
                 .registerAroundAnnotation(TaskPolicy.class, taskPolicyAnnotation)
-                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter(new BasicAuthFilter("/", "icij", DatashareUser.users("john", "notJohn")))
         );
 
@@ -836,7 +836,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
         configure(routes -> routes
                 .registerAroundAnnotation(TaskPolicy.class, taskPolicyAnnotation)
-                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter(new BasicAuthFilter("/", "icij", DatashareUser.users("owner")))
         );
 
@@ -861,7 +861,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
         configure(routes -> routes
                 .registerAroundAnnotation(TaskPolicy.class, taskPolicyAnnotation)
-                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter(new BasicAuthFilter("/", "icij", DatashareUser.users("john", "notJohn")))
         );
 
@@ -887,7 +887,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
         configure(routes -> routes
                 .registerAroundAnnotation(TaskPolicy.class, taskPolicyAnnotation)
-                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter(new BasicAuthFilter("/", "icij", DatashareUser.users("owner")))
         );
 
@@ -912,7 +912,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
         configure(routes -> routes
                 .registerAroundAnnotation(TaskPolicy.class, taskPolicyAnnotation)
-                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter(new BasicAuthFilter("/", "icij", DatashareUser.users("john")))
         );
 
@@ -941,7 +941,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
         configure(routes -> routes
                 .registerAroundAnnotation(TaskPolicy.class, taskPolicyAnnotation)
-                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter(new BasicAuthFilter("/", "icij", DatashareUser.users("john")))
         );
 
@@ -1123,10 +1123,18 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     }
 
     private void configureServerMode() {
+        configureServerMode(TaskPolicyChecker.ALLOW_ALL);
+    }
+
+    private void configureServerMode(TaskPolicyChecker taskPolicyChecker) {
+        configureServerMode(taskPolicyChecker, singleUser(local()));
+    }
+
+    private void configureServerMode(TaskPolicyChecker taskPolicyChecker, Users user) {
         configure(routes -> {
             PropertiesProvider propertiesProvider = new PropertiesProvider(Map.of("mode", Mode.SERVER.name()));
-            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder);
-            routes.filter(new BasicAuthFilter("/", "icij", singleUser(local()))).add(taskResource);
+            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder, taskPolicyChecker, new TaskSpecRegistry());
+            routes.filter(new BasicAuthFilter("/", "icij", user)).add(taskResource);
         });
     }
 
@@ -1136,7 +1144,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
     private void configureWithUser(DatashareUser user) {
         configure(routes -> routes
-                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter((uri, context, next) -> {
                     context.setCurrentUser(user);
                     return next.get();
@@ -1334,10 +1342,53 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     }
 
     @Test
-    public void test_create_non_pipeline_task_allowed_in_server_mode() throws Exception {
+    public void test_create_task_without_project_in_server_mode_returns_400() throws Exception {
         configureServerMode();
         put("/api/task/python_id?group=Python", taskJson("python_id", "my.python.task", Map.of("key", "val")))
+                .withPreemptiveAuthentication("local", "pass").should().respond(400)
+                .contain("task args should contain a project");
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_task_with_project_in_server_mode_for_editor_returns_201() throws Exception {
+        configureServerMode();
+        put("/api/task/python_id?group=Python", taskJson("python_id", "my.python.task", Map.of("project", "p1")))
                 .withPreemptiveAuthentication("local", "pass").should().respond(201);
+    }
+
+    @Test
+    public void test_create_task_in_server_mode_requires_editor_role() throws Exception {
+        authorizer = new Authorizer(adapter);
+        DatashareUser john = new DatashareUser("john");
+        authorizer.addRoleForUserInProject(john, Role.PROJECT_MEMBER, Domain.DEFAULT, project("p1"));
+        configureServerMode(new TaskPolicyAnnotation(authorizer, taskManager), DatashareUser.users("john"));
+
+        put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("project", "p1")))
+                .withPreemptiveAuthentication("john", "").should().respond(403).contain("{\"error\":\"insufficient role\"}");
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+
+        authorizer.updateRoleForUserInProject(john, Role.PROJECT_EDITOR, Domain.DEFAULT, project("p1"));
+        put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("project", "p1")))
+                .withPreemptiveAuthentication("john", "").should().respond(201);
+    }
+
+    @Test
+    public void test_create_task_requires_role_on_project_and_default_project() throws Exception {
+        authorizer = new Authorizer(adapter);
+        DatashareUser john = new DatashareUser("john");
+        authorizer.addRoleForUserInProject(john, Role.PROJECT_EDITOR, Domain.DEFAULT, project("p1"));
+        configureServerMode(new TaskPolicyAnnotation(authorizer, taskManager), DatashareUser.users("john"));
+
+        put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("project", "p1", "defaultProject", "p2")))
+                .withPreemptiveAuthentication("john", "").should().respond(403);
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_task_without_project_in_local_mode_returns_201() throws Exception {
+        put("/api/task/python_id?group=Python", taskJson("python_id", "my.python.task", Map.of("key", "val")))
+                .should().respond(201);
     }
 
     @Test

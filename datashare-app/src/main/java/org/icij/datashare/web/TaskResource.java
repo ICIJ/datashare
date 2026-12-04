@@ -30,6 +30,8 @@ import org.icij.datashare.json.JsonObjectMapper;
 import org.icij.datashare.policies.Authorizer;
 import org.icij.datashare.policies.Role;
 import org.icij.datashare.policies.TaskPolicy;
+import org.icij.datashare.policies.TaskPolicyChecker;
+import org.icij.datashare.session.DatashareUser;
 import org.icij.datashare.session.ScopedUser;
 import org.icij.datashare.tasks.*;
 import org.icij.datashare.text.Project;
@@ -78,7 +80,8 @@ public class TaskResource {
     private final TaskFinder taskFinder;
     private final PropertiesProvider propertiesProvider;
     private final BatchSearchRepository batchSearchRepository;
-    ;
+    private final TaskPolicyChecker taskPolicyChecker;
+    private final TaskSpecRegistry taskSpecRegistry;
     private final ModeVerifier modeVerifier;
     private final int MAX_BATCH_SIZE = 60000;
     private static final Logger logger = LoggerFactory.getLogger(TaskResource.class);
@@ -86,13 +89,16 @@ public class TaskResource {
     @Inject
     public TaskResource(final DatashareTaskFactory taskFactory, final TaskManager taskManager,
                         final PropertiesProvider propertiesProvider, final BatchSearchRepository batchSearchRepository,
-                        final TaskFinder taskFinder) {
+                        final TaskFinder taskFinder, final TaskPolicyChecker taskPolicyChecker,
+                        final TaskSpecRegistry taskSpecRegistry) {
         this.taskFactory = taskFactory;
         this.taskManager = taskManager;
         this.propertiesProvider = propertiesProvider;
         this.batchSearchRepository = batchSearchRepository;
         this.modeVerifier = new ModeVerifier(propertiesProvider);
         this.taskFinder = taskFinder;
+        this.taskPolicyChecker = taskPolicyChecker;
+        this.taskSpecRegistry = taskSpecRegistry;
     }
 
     @Operation(description = """
@@ -170,10 +176,10 @@ public class TaskResource {
             content = @Content(schema = @Schema(implementation = TaskResponse.class)))
     @ApiResponse(responseCode = "200", description = "the task was already existing")
     @ApiResponse(responseCode = "400",
-            description = "bad request, for example the task payload id is not the same as the url id",
+            description = "bad request, for example the task payload id is not the same as the url id, or in server mode the task args do not contain a project",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "403",
-            description = "the task is a Datashare pipeline task and the server is not in LOCAL or EMBEDDED mode")
+            description = "the task is a Datashare pipeline task and the server is not in LOCAL or EMBEDDED mode, or the user does not have the editor role on every project of the task")
     @ApiResponse(responseCode = "404", description = "returns 404 if the task doesn't exist")
     @Put("/:id")
     public Payload createTask(
@@ -196,8 +202,13 @@ public class TaskResource {
             modeVerifier.checkAllowedMode(Mode.LOCAL, Mode.EMBEDDED);
         }
         Task<HashMap<String, Object>> task = new Task<>(request.id(), request.name(), taskUser(context), args);
+        List<String> projectIds = TaskFinder.projectIdsOf(task);
+        if (Mode.SERVER.name().equals(propertiesProvider.get("mode").orElse(null)) && projectIds.isEmpty()) {
+            return new JsonPayload(400, new ErrorResponse("task args should contain a project"));
+        }
         User creator = (User) context.currentUser();
-        if (isOutOfScope(creator, TaskFinder.projectIdsOf(task))) {
+        if (isOutOfScope(creator, projectIds)
+                || !taskPolicyChecker.canCreate((DatashareUser) creator, projectIds, Role.PROJECT_EDITOR)) {
             return PayloadFormatter.error(Authorizer.INSUFFICIENT_ROLE, HttpStatus.FORBIDDEN);
         }
         try {
