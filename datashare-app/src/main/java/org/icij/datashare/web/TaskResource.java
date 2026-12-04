@@ -176,10 +176,10 @@ public class TaskResource {
             content = @Content(schema = @Schema(implementation = TaskResponse.class)))
     @ApiResponse(responseCode = "200", description = "the task was already existing")
     @ApiResponse(responseCode = "400",
-            description = "bad request: the task id is missing or differs from the url id, the task name is missing, the args contain a batch download or batch search, the id of a task with a spec does not start with '<name>-', the args contain no project (always for a task with a spec, in server mode for a task without), or the args are rejected by the task spec (its message is returned)",
+            description = "bad request: the task id is missing or differs from the url id, the task name is missing, the args contain a batch download or batch search, the id of a task with a spec does not start with '<name>-', the args of a task with a spec contain no project, or the args are rejected by the task spec (its message is returned)",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "403",
-            description = "the task is a Datashare pipeline task and the server is not in LOCAL or EMBEDDED mode, the API key is out of scope, or the user does not have the role required by the task spec (editor by default) on every project of the task")
+            description = "the task is a Datashare pipeline task and the server is not in LOCAL or EMBEDDED mode, the API key is out of scope, or the user does not have the required role on every project of the task (the role of the task spec, or project member for a task without a spec, on the default project in server mode when the args contain no project)")
     @ApiResponse(responseCode = "404", description = "returns 404 if the task doesn't exist")
     @Put("/:id")
     public Payload createTask(
@@ -208,11 +208,11 @@ public class TaskResource {
         Task<HashMap<String, Object>> task = new Task<>(request.id(), request.name(), taskUser(context), args);
         List<String> projectIds = TaskFinder.projectIdsOf(task);
         if (Mode.SERVER.name().equals(propertiesProvider.get("mode").orElse(null)) && projectIds.isEmpty()) {
-            return new JsonPayload(400, new ErrorResponse("task args should contain a project"));
+            projectIds = List.of(propertiesProvider.get(DEFAULT_PROJECT_OPT).orElse(DEFAULT_DEFAULT_PROJECT));
         }
         User creator = (User) context.currentUser();
         if (isOutOfScope(creator, projectIds)
-                || !taskPolicyChecker.canCreate((DatashareUser) creator, projectIds, Role.PROJECT_EDITOR)) {
+                || !taskPolicyChecker.canCreate((DatashareUser) creator, projectIds, Role.PROJECT_MEMBER)) {
             return PayloadFormatter.error(Authorizer.INSUFFICIENT_ROLE, HttpStatus.FORBIDDEN);
         }
         try {

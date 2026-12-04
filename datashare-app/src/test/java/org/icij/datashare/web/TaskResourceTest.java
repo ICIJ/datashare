@@ -47,6 +47,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 
 import java.io.IOException;
+import java.io.Serializable;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -1135,7 +1136,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
     private void configureServerMode(TaskPolicyChecker taskPolicyChecker, Users user) {
         configure(routes -> {
-            PropertiesProvider propertiesProvider = new PropertiesProvider(Map.of("mode", Mode.SERVER.name()));
+            PropertiesProvider propertiesProvider = new PropertiesProvider(Map.of("mode", Mode.SERVER.name(), "defaultProject", "default-p"));
             TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder, taskPolicyChecker, new TaskSpecRegistry());
             routes.filter(new BasicAuthFilter("/", "icij", user)).add(taskResource);
         });
@@ -1389,46 +1390,106 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     }
 
     @Test
-    public void test_create_task_without_project_in_server_mode_returns_400() throws Exception {
-        configureServerMode();
+    public void test_create_task_without_project_in_server_mode_uses_default_project_for_member() throws Exception {
+        authorizer = new Authorizer(adapter);
+        DatashareUser john = new DatashareUser("john");
+        authorizer.addRoleForUserInProject(john, Role.PROJECT_MEMBER, Domain.DEFAULT, project("default-p"));
+        configureServerMode(new TaskPolicyAnnotation(authorizer, taskManager), DatashareUser.users("john"));
+
         put("/api/task/python_id?group=Python", taskJson("python_id", "my.python.task", Map.of("key", "val")))
-                .withPreemptiveAuthentication("local", "pass").should().respond(400)
-                .contain("task args should contain a project");
+                .withPreemptiveAuthentication("john", "").should().respond(201);
+
+        assertThat(taskManager.getTask("python_id").args).includes(entry("key", "val"));
+        assertThat(taskManager.getTask("python_id").args.keySet()).excludes("project", "defaultProject");
+    }
+
+    @Test
+    public void test_create_task_without_project_in_server_mode_requires_role_on_default_project() throws Exception {
+        authorizer = new Authorizer(adapter);
+        DatashareUser john = new DatashareUser("john");
+        authorizer.addRoleForUserInProject(john, Role.PROJECT_MEMBER, Domain.DEFAULT, project("p1"));
+        configureServerMode(new TaskPolicyAnnotation(authorizer, taskManager), DatashareUser.users("john"));
+
+        put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("key", "val")))
+                .withPreemptiveAuthentication("john", "").should().respond(403).contain("{\"error\":\"insufficient role\"}");
         assertThat(taskManager.getTasks().toList()).isEmpty();
     }
 
     @Test
-    public void test_create_task_with_project_in_server_mode_for_editor_returns_201() throws Exception {
-        configureServerMode();
-        put("/api/task/python_id?group=Python", taskJson("python_id", "my.python.task", Map.of("project", "p1")))
-                .withPreemptiveAuthentication("local", "pass").should().respond(201);
-    }
-
-    @Test
-    public void test_create_task_in_server_mode_requires_editor_role() throws Exception {
+    public void test_create_task_with_project_in_server_mode_for_member_returns_201() throws Exception {
         authorizer = new Authorizer(adapter);
         DatashareUser john = new DatashareUser("john");
         authorizer.addRoleForUserInProject(john, Role.PROJECT_MEMBER, Domain.DEFAULT, project("p1"));
         configureServerMode(new TaskPolicyAnnotation(authorizer, taskManager), DatashareUser.users("john"));
 
         put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("project", "p1")))
+                .withPreemptiveAuthentication("john", "").should().respond(201);
+    }
+
+    @Test
+    public void test_create_task_with_project_in_server_mode_without_role_returns_403() throws Exception {
+        authorizer = new Authorizer(adapter);
+        DatashareUser john = new DatashareUser("john");
+        authorizer.addRoleForUserInProject(john, Role.PROJECT_MEMBER, Domain.DEFAULT, project("default-p"));
+        configureServerMode(new TaskPolicyAnnotation(authorizer, taskManager), DatashareUser.users("john"));
+
+        put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("project", "p1")))
                 .withPreemptiveAuthentication("john", "").should().respond(403).contain("{\"error\":\"insufficient role\"}");
         assertThat(taskManager.getTasks().toList()).isEmpty();
-
-        authorizer.updateRoleForUserInProject(john, Role.PROJECT_EDITOR, Domain.DEFAULT, project("p1"));
-        put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("project", "p1")))
-                .withPreemptiveAuthentication("john", "").should().respond(201);
     }
 
     @Test
     public void test_create_task_requires_role_on_project_and_default_project() throws Exception {
         authorizer = new Authorizer(adapter);
         DatashareUser john = new DatashareUser("john");
-        authorizer.addRoleForUserInProject(john, Role.PROJECT_EDITOR, Domain.DEFAULT, project("p1"));
+        authorizer.addRoleForUserInProject(john, Role.PROJECT_MEMBER, Domain.DEFAULT, project("p1"));
         configureServerMode(new TaskPolicyAnnotation(authorizer, taskManager), DatashareUser.users("john"));
 
         put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("project", "p1", "defaultProject", "p2")))
                 .withPreemptiveAuthentication("john", "").should().respond(403);
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_task_without_project_in_server_mode_checks_member_role() throws Exception {
+        List<Role> roles = new ArrayList<>();
+        List<List<String>> projects = new ArrayList<>();
+        TaskPolicyChecker checker = new TaskPolicyChecker() {
+            @Override
+            public boolean isAllowed(DatashareUser user, Task<Serializable> task, TaskPolicy policy) {
+                return true;
+            }
+
+            @Override
+            public boolean canCreate(DatashareUser user, Collection<String> projectIds, Role role) {
+                roles.add(role);
+                projects.add(List.copyOf(projectIds));
+                return true;
+            }
+        };
+        configureServerMode(checker);
+
+        put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("key", "val")))
+                .withPreemptiveAuthentication("local", "pass").should().respond(201);
+
+        assertThat(roles).containsExactly(Role.PROJECT_MEMBER);
+        assertThat(projects).containsExactly(List.of("default-p"));
+    }
+
+    @Test
+    public void test_create_task_without_project_in_server_mode_for_api_key_scoped_to_other_project_returns_403() throws Exception {
+        DatashareUser cecile = new DatashareUser(User.localUser("cecile", "p1", "default-p"));
+        configure(routes -> routes
+                .add(new TaskResource(taskFactory, taskManager,
+                        new PropertiesProvider(Map.of("mode", Mode.SERVER.name(), "defaultProject", "default-p")),
+                        batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
+                .filter((uri, context, next) -> {
+                    context.setCurrentUser(new ScopedUser(cecile, List.of("p1")));
+                    return next.get();
+                }));
+
+        put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("key", "val")))
+                .should().respond(403);
         assertThat(taskManager.getTasks().toList()).isEmpty();
     }
 
