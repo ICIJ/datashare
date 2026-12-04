@@ -69,13 +69,13 @@ public class QRCodeTaskIntTest {
 
     @Test
     public void test_append_lines_to_empty_content() {
-        assertThat(QRCodeTask.appendLines("", List.of("a", "b"))).isEqualTo("QR code: a\nQR code: b\n");
+        assertThat(QRCodeSaver.appendQrCodeLines("", List.of("a", "b"))).isEqualTo("QR code: a\nQR code: b\n");
     }
 
     @Test
     public void test_append_lines_after_text() {
-        assertThat(QRCodeTask.appendLines("hello", List.of("a"))).isEqualTo("hello\nQR code: a\n");
-        assertThat(QRCodeTask.appendLines("hello\n", List.of("a"))).isEqualTo("hello\nQR code: a\n");
+        assertThat(QRCodeSaver.appendQrCodeLines("hello", List.of("a"))).isEqualTo("hello\nQR code: a\n");
+        assertThat(QRCodeSaver.appendQrCodeLines("hello\n", List.of("a"))).isEqualTo("hello\nQR code: a\n");
     }
 
     @Test(timeout = 120_000)
@@ -326,7 +326,7 @@ public class QRCodeTaskIntTest {
         Map<String, Object> args = new HashMap<>(Map.of("defaultProject", es.getIndexName()));
         args.putAll(extraArgs);
         Task<Long> taskView = new Task<>(QRCodeTask.class.getName(), User.local(), args);
-        return new QRCodeTask(stringQueueFactory, taskIndexer, sourceExtractor, taskView, NO_PROGRESS);
+        return new QRCodeTask(stringQueueFactory, taskIndexer, props -> sourceExtractor, taskView, NO_PROGRESS);
     }
 
     private void assertDecoded(String value) throws IOException {
