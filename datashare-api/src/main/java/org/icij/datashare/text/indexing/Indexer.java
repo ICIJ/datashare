@@ -71,6 +71,11 @@ public interface Indexer extends Closeable {
     // (join field), so updating them by id requires the root id as routing.
     void update(String indexName, String id, Map<String, Object> fields, String routing) throws IOException;
 
+    // Sets metadata[metadataField] and the top-level fields in one atomic step, unless metadataField is already
+    // set: two concurrent callers cannot both apply their update. Returns whether the document was updated.
+    boolean updateUnlessMetadataSet(String indexName, String id, String routing, String metadataField,
+                                    Object metadataValue, Map<String, Object> fields) throws IOException;
+
     boolean exists(String indexName) throws IOException;
 
     boolean exists(String indexName, String id) throws IOException;

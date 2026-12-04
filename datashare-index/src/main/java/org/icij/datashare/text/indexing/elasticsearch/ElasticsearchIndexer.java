@@ -77,6 +77,11 @@ public class ElasticsearchIndexer implements Indexer {
     private static final int CONFLICT_ATTEMPTS = 3;
     private static final int UNAPPLIED_IDS_SHOWN = 20;
     static private final Map<String, String> memoizeScript = new HashMap<>();
+    private static final String UPDATE_UNLESS_METADATA_SET_SCRIPT =
+            "if (ctx._source.metadata == null) { ctx._source.metadata = [:]; }" +
+            "if (ctx._source.metadata.containsKey(params.field)) { ctx.op = 'noop'; } else {" +
+            "  ctx._source.metadata[params.field] = params.value;" +
+            "  for (entry in params.fields.entrySet()) { ctx._source[entry.getKey()] = entry.getValue(); }" + "}";
 
     public static Map<String, String> getMemoizeScript() {
         return memoizeScript;
@@ -201,6 +206,21 @@ public class ElasticsearchIndexer implements Indexer {
                                                                         .refresh(esCfg.refreshPolicy).doc(fields);
         ofNullable(routing).ifPresent(req::routing);
         client.update(req.build(), Object.class);
+    }
+
+    @Override
+    public boolean updateUnlessMetadataSet(String indexName, String id, String routing, String metadataField,
+                                           Object metadataValue, Map<String, Object> fields) throws IOException {
+        Map<String, Object> params = Map.of("field", metadataField, "value", metadataValue, "fields", fields);
+        Map<String, JsonData> jsonParams = mapObjectTomapJsonData(params);
+        Script script =
+                new Script.Builder().lang("painless").source(UPDATE_UNLESS_METADATA_SET_SCRIPT).params(jsonParams)
+                                    .build();
+        Builder<Object, Object> request =
+                new Builder<>().index(indexName).id(id).script(script).refresh(esCfg.refreshPolicy);
+        ofNullable(routing).ifPresent(request::routing);
+        UpdateResponse<Object> response = client.update(request.build(), ObjectNode.class);
+        return response.result() == Result.Updated;
     }
 
     @Override
