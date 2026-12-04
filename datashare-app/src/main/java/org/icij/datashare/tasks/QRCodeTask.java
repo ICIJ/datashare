@@ -134,6 +134,7 @@ public class QRCodeTask extends DefaultTask<Long> implements UserTask, Cancellab
             reportProgress(processedCount, total);
         }
         imageDecoder.finish();
+        throwIfCancelled();
     }
 
     private void reportProgress(long processedCount, long total) {
