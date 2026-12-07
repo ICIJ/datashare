@@ -31,7 +31,6 @@ import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -98,8 +97,7 @@ public class SourceExtractor {
         Hasher hasher = Hasher.valueOf(document.getId().length());
         boolean useOcr = useOcr(document);
         int i = 0;
-        List<DigestingParser.Digester> builtDigesters = buildDigesters(project, document);
-        List<DigestingParser.Digester> digesters = configuredDigesterFirst(builtDigesters);
+        List<DigestingParser.Digester> digesters = buildDigesters(project, document);
         Throwable lastFailure = null;
 
         // Try each digester to find embedded doc and ensure we
@@ -144,16 +142,23 @@ public class SourceExtractor {
     }
 
     // Builds the ordered list of digesters getEmbeddedSource() tries to locate an embedded
-    // document: no-project digester, project-scoped digester and, only when the extra
+    // document: the configured digester, the other non-legacy one and, only when the extra
     // "legacy" conditions hold, the defaultProject-keyed digester kept for retro-compatibility.
+    // The configured one goes first: on a cache miss each digester that does not match parses
+    // the whole root, and the other ones only match embeds indexed under another configuration.
     // Package-private so it can be unit tested without driving a real Tika extraction.
     List<DigestingParser.Digester> buildDigesters(final Project project, final Document document) {
         Hasher hasher = Hasher.valueOf(document.getId().length());
         List<DigestingParser.Digester> digesters = new ArrayList<>();
-        // Digester without the project name
-        digesters.add(new CommonsDigester(20 * 1024 * 1024, hasher.toStringWithoutDash()));
-        // Digester with the project name
-        digesters.add(new UpdatableDigester(project.getId(), hasher.toString()));
+        DigestingParser.Digester withoutProject = new CommonsDigester(20 * 1024 * 1024, hasher.toStringWithoutDash());
+        DigestingParser.Digester withProject = new UpdatableDigester(project.getId(), hasher.toString());
+        if (noDigestProject()) {
+            digesters.add(withoutProject);
+            digesters.add(withProject);
+        } else {
+            digesters.add(withProject);
+            digesters.add(withoutProject);
+        }
         // Digester with the project name set on "defaultProject" for retro-compatibility
         if (mightUseLegacyDigester(document)) {
             digesters.add(new UpdatableDigester(getDefaultProject(), hasher.toString()));
@@ -180,17 +185,6 @@ public class SourceExtractor {
                 new EmbeddedDocumentExtractor(digester, hasher.toString(), getArtifactPath(project), useOcr(document));
         embeddedExtractor.extractAll(tikaDocument);
         return tikaDocument;
-    }
-
-    // buildDigesters puts the no-project digester first. The configured one goes first instead: on a cache miss each
-    // digester that does not match parses the whole root, and the other ones only match embeds indexed under another
-    // configuration.
-    private List<DigestingParser.Digester> configuredDigesterFirst(List<DigestingParser.Digester> digesters) {
-        List<DigestingParser.Digester> ordered = new ArrayList<>(digesters);
-        if (!noDigestProject() && ordered.size() > 1) {
-            Collections.swap(ordered, 0, 1);
-        }
-        return ordered;
     }
 
     private DigestingParser.Digester writeDigester(final Project project, final Hasher hasher) {
