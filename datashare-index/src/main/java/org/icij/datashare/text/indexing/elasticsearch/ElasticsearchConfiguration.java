@@ -176,7 +176,7 @@ public class ElasticsearchConfiguration {
             request.setJsonEntity(qrCodesMappingBody());
             restClient.performRequest(request);
         } catch (IOException | ElasticsearchException e) {
-            LOGGER.warn("index {} keeps its existing {} mapping: {}", indexName, QR_CODES_FIELD, e.getMessage());
+            LOGGER.warn("index {} keeps its existing {} mapping", indexName, QR_CODES_FIELD, e);
         }
     }
 
