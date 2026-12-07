@@ -30,7 +30,8 @@ import static org.icij.datashare.cli.DatashareCliOptions.MODE_OPT;
                 "  datashare stage run --stages SCANQUERY,DEDUPLICATE,INDEX --searchQuery \"language:WELSH\" " +
                 "--ocrLanguage cym",
                 "  datashare -P my-project stage run --stages ENTITIES --mappingFile companies.json",
-                "  datashare -P my-project stage run --stages ENQUEUEIDX,QRCODES",
+                "  datashare -P my-project stage run --stages ENQUEUEIDX,QRCODES --searchQuery " +
+                "\"contentType:image* AND NOT _exists_:metadata.tika_metadata_qr_codes\"",
                 "  datashare --dataDir /data/docs -P my-project stage run --stages SCAN,INDEX,NLP"})
 public class StageRunCommand implements Runnable, DatashareSubcommand {
     @Option(names = {"--stages"}, required = true,
