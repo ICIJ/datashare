@@ -455,6 +455,28 @@ public class SourceExtractorTest {
         assertThat(extractor.buildDigesters(project("other-project"), document)).hasSize(3);
     }
 
+    @Test
+    public void test_build_digesters_starts_with_the_project_digester_when_digest_includes_project() {
+        Document document = DocumentBuilder.createDoc(project("prj"), get(getClass().getResource("/docs/embedded_doc.eml").getPath())).build();
+        SourceExtractor extractor = new SourceExtractor(new PropertiesProvider(Map.of(NO_DIGEST_PROJECT_OPT, "false")));
+
+        List<DigestingParser.Digester> digesters = extractor.buildDigesters(project("prj"), document);
+
+        assertThat(digesters.get(0)).isInstanceOf(UpdatableDigester.class);
+        assertThat(digesters.get(1)).isInstanceOf(CommonsDigester.class);
+    }
+
+    @Test
+    public void test_build_digesters_starts_with_the_no_project_digester_when_digest_excludes_project() {
+        Document document = DocumentBuilder.createDoc(project("prj"), get(getClass().getResource("/docs/embedded_doc.eml").getPath())).build();
+        SourceExtractor extractor = new SourceExtractor(new PropertiesProvider(Map.of(NO_DIGEST_PROJECT_OPT, "true")));
+
+        List<DigestingParser.Digester> digesters = extractor.buildDigesters(project("prj"), document);
+
+        assertThat(digesters.get(0)).isInstanceOf(CommonsDigester.class);
+        assertThat(digesters.get(1)).isInstanceOf(UpdatableDigester.class);
+    }
+
     private byte[] getBytes(InputStream source) throws IOException {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         int nbTmpBytesRead;
