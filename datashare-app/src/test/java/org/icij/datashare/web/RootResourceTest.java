@@ -3,6 +3,8 @@ package org.icij.datashare.web;
 
 import org.apache.tika.Tika;
 import org.icij.datashare.PropertiesProvider;
+import org.icij.datashare.cli.Mode;
+import org.icij.datashare.mode.CommonMode;
 import org.icij.datashare.text.indexing.Indexer;
 import org.icij.datashare.web.testhelpers.AbstractProdWebServerTest;
 import org.junit.Before;
@@ -44,6 +46,15 @@ public class RootResourceTest extends AbstractProdWebServerTest {
                     .respond(200)
                     .haveType("application/json")
                     .contain("batchDownloadMaxSize");
+    }
+
+    @Test
+    public void test_get_settings_shows_experimental_off_by_default() throws IOException {
+        try (CommonMode mode = CommonMode.create(Map.<String, Object>of("mode", Mode.LOCAL.name()))) {
+            configure(routes -> routes.add(new RootResource(mode.get(PropertiesProvider.class), indexer)));
+
+            get("/settings").should().respond(200).contain("\"experimental\":\"false\"");
+        }
     }
 
     @Test
