@@ -60,9 +60,9 @@ public class DatashareCliTest {
     }
 
     @Test
-    public void test_experimental_opt_defaults_to_false() {
+    public void test_experimental_opt_absent_by_default() {
         cli.parseArguments(new String[] {});
-        assertThat(cli.properties).includes(entry("experimental", "false"));
+        assertThat(cli.properties.containsKey("experimental")).isFalse();
     }
 
     @Test

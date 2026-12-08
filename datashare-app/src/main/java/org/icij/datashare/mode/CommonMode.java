@@ -156,6 +156,9 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
                 properties.getProperty(PropertiesProvider.SETTINGS_OPT)).overrideWith(properties);
         // After the fold-in: the settings file can bring a digestProjectName back next to noDigestProject.
         DatashareOptions.dropDigestProjectNameWhenDisabled(propertiesProvider.getProperties());
+        Properties defaults = new Properties();
+        defaults.setProperty(PropertiesProvider.EXPERIMENTAL_OPT, "false");
+        propertiesProvider.mergeWith(defaults);
         this.mode = getMode(properties);
         DeliverableService.allowsInsecureUrlInstall(propertiesProvider); // fail at launch on an invalid value
 
