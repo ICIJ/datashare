@@ -42,6 +42,19 @@ public class SettingsResourceTest extends AbstractProdWebServerTest {
     }
 
     @Test
+    public void test_patch_configuration_saves_json_booleans_and_numbers_as_strings() throws IOException {
+        File settings = folder.newFile("file.settings");
+        configure(routes -> routes.add(new SettingsResource(new PropertiesProvider(settings.getAbsolutePath()), new TesseractOCRParserWrapper())).
+                filter(new BasicAuthFilter("/", "icij", singleUser(local()))));
+
+        patch("/api/settings", "{\"data\": {\"foo\": true, \"bar\": 12}}").
+                withPreemptiveAuthentication("local", "pass").should().respond(200);
+
+        Properties properties = new PropertiesProvider(settings.getAbsolutePath()).getProperties();
+        assertThat(properties).includes(entry("foo", "true"), entry("bar", "12"));
+    }
+
+    @Test
     public void test_patch_configuration_ignores_allow_insecure_addon_url_install() throws IOException {
         File settings = folder.newFile("file.settings");
         Files.write(settings.toPath(), asList("foo=doe"));
