@@ -74,6 +74,21 @@ public final class DatashareOptions {
         }
     }
 
+    /**
+     * Drops digestProjectName when noDigestProject is set, so the digest project is disabled as a
+     * whole: SourceExtractor follows noDigestProject while the extractor salts ids with any
+     * digestProjectName it is given, and the same document would otherwise get two different hashes.
+     *
+     * postProcess cannot do this: it only sees the command line, and the settings file is folded in
+     * afterwards. A file written by PropertiesProvider.save() carries a digestProjectName, so this has
+     * to run on the merged properties.
+     */
+    public static void dropDigestProjectNameWhenDisabled(Properties props) {
+        if (Boolean.parseBoolean(props.getProperty(NO_DIGEST_PROJECT_OPT))) {
+            props.remove(DIGEST_PROJECT_NAME_OPT);
+        }
+    }
+
     static void putIfNotNull(Properties props, String key, String value) {
         if (value != null) {
             props.setProperty(key, value);
