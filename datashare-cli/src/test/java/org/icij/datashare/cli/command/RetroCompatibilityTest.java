@@ -9,6 +9,7 @@ import picocli.CommandLine;
 import java.util.Properties;
 
 import static org.fest.assertions.Assertions.assertThat;
+import static org.junit.Assert.assertThrows;
 import static org.icij.datashare.cli.DatashareCliOptions.DEFAULT_PARALLELISM;
 
 /**
@@ -127,6 +128,16 @@ public class RetroCompatibilityTest {
         Properties legacy = parseLegacy("--experimental=true");
         assertThat(legacy.getProperty("experimental")).isEqualTo("true");
         assertPropertyEqual(legacy, parseNew("app", "start", "--experimental"), "experimental");
+    }
+
+    @Test
+    public void test_experimental_launch_forms() {
+        assertThat(parseLegacy("--experimental", "true").getProperty("experimental")).isEqualTo("true");
+        assertThat(parseLegacy("--experimental=true").getProperty("experimental")).isEqualTo("true");
+        assertThat(parseNew("app", "start", "--experimental").getProperty("experimental")).isEqualTo("true");
+        assertThat(parseNew("app", "start", "--experimental=true").getProperty("experimental")).isEqualTo("true");
+        assertThrows(CommandLine.UnmatchedArgumentException.class,
+                () -> new CommandLine(new DatashareCommand()).parseArgs("app", "start", "--experimental", "true"));
     }
 
     @Test
