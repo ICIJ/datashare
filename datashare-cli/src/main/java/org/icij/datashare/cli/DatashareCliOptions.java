@@ -279,7 +279,6 @@ public final class DatashareCliOptions {
     public static final String DEFAULT_REDIS_ADDRESS = EnvUtils.resolveUri("redis", "redis://redis:6379");
     public static final String DEFAULT_USER = "local";
     public static final boolean DEFAULT_BROWSER_OPEN_LINK = false;
-    public static final boolean DEFAULT_EXPERIMENTAL = false;
     public static final boolean DEFAULT_NO_DIGEST_PROJECT = false;
     public static final boolean DEFAULT_OCR = true;
     public static final String DEFAULT_OCR_TIMEOUT = "12h";
@@ -671,8 +670,9 @@ public final class DatashareCliOptions {
     }
 
     static void enableExperimental(OptionParser parser) {
-        parser.acceptsAll(singletonList(EXPERIMENTAL_OPT), "Enable experimental features")
-              .withRequiredArg().ofType(Boolean.class).defaultsTo(DEFAULT_EXPERIMENTAL);
+        parser.acceptsAll(singletonList(EXPERIMENTAL_OPT), "Enable experimental features (--experimental=true)")
+              // No defaultsTo: it would mask DS_DOCKER_EXPERIMENTAL and the settings file (default set in CommonMode)
+              .withRequiredArg().ofType(Boolean.class);
     }
 
     static void enableOcr(OptionParser parser) {

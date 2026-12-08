@@ -89,6 +89,25 @@ public class CommonModeTest {
     }
 
     @Test
+    public void test_experimental_defaults_to_false() {
+        CommonMode mode = CommonMode.create(new HashMap<>() {{
+            put("mode", Mode.LOCAL.name());
+        }});
+
+        assertThat(mode.properties().getProperty("experimental")).isEqualTo("false");
+    }
+
+    @Test
+    public void test_experimental_default_does_not_override_a_set_value() {
+        CommonMode mode = CommonMode.create(new HashMap<>() {{
+            put("mode", Mode.LOCAL.name());
+            put("experimental", "true");
+        }});
+
+        assertThat(mode.get(PropertiesProvider.class).isExperimental()).isTrue();
+    }
+
+    @Test
     public void test_invalid_allow_insecure_addon_url_install_stops_the_launch() {
         IllegalArgumentException invalid = assertThrows(IllegalArgumentException.class,
                 () -> CommonMode.create(new HashMap<>() {{

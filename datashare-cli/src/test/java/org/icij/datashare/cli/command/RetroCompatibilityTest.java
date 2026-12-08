@@ -120,6 +120,16 @@ public class RetroCompatibilityTest {
     }
 
     @Test
+    public void test_parity_experimental() {
+        assertThat(parseLegacy("").containsKey("experimental")).isFalse();
+        assertThat(parseNew("app", "start").containsKey("experimental")).isFalse();
+
+        Properties legacy = parseLegacy("--experimental=true");
+        assertThat(legacy.getProperty("experimental")).isEqualTo("true");
+        assertPropertyEqual(legacy, parseNew("app", "start", "--experimental"), "experimental");
+    }
+
+    @Test
     public void test_parity_defaults() {
         Properties legacy = parseLegacy("");
         Properties picocli = parseNew("app", "start");
@@ -140,7 +150,6 @@ public class RetroCompatibilityTest {
         assertPropertyEqual(legacy, picocli, "ocr");
         assertPropertyEqual(legacy, picocli, "followSymlinks");
         assertPropertyEqual(legacy, picocli, "browserOpenLink");
-        assertPropertyEqual(legacy, picocli, "experimental");
         assertPropertyEqual(legacy, picocli, "sessionTtlSeconds");
         assertPropertyEqual(legacy, picocli, "apiKeyMaxLifetime");
         assertPropertyEqual(legacy, picocli, "redisPoolSize");
