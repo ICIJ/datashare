@@ -56,6 +56,10 @@ public class RetroCompatibilityTest {
         return cmd.collectProperties();
     }
 
+    private void parseNewStrict(String... args) {
+        new CommandLine(new DatashareCommand()).parseArgs(args);
+    }
+
     /**
      * Verifies that two property sets agree on a specific key.
      */
@@ -131,13 +135,17 @@ public class RetroCompatibilityTest {
     }
 
     @Test
-    public void test_experimental_launch_forms() {
+    public void test_experimental_accepted_launch_forms() {
         assertThat(parseLegacy("--experimental", "true").getProperty("experimental")).isEqualTo("true");
         assertThat(parseLegacy("--experimental=true").getProperty("experimental")).isEqualTo("true");
         assertThat(parseNew("app", "start", "--experimental").getProperty("experimental")).isEqualTo("true");
         assertThat(parseNew("app", "start", "--experimental=true").getProperty("experimental")).isEqualTo("true");
+    }
+
+    @Test
+    public void test_experimental_space_separated_value_fails_on_app_start() {
         assertThrows(CommandLine.UnmatchedArgumentException.class,
-                () -> new CommandLine(new DatashareCommand()).parseArgs("app", "start", "--experimental", "true"));
+                () -> parseNewStrict("app", "start", "--experimental", "true"));
     }
 
     @Test
