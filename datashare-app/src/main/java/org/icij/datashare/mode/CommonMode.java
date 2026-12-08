@@ -32,6 +32,7 @@ import org.icij.datashare.batch.BatchSearchRepository;
 import org.icij.datashare.cli.Mode;
 import org.icij.datashare.cli.QueueType;
 import org.icij.datashare.cli.TaskRepositoryType;
+import org.icij.datashare.cli.command.DatashareOptions;
 import org.icij.datashare.com.queue.AmqpInterlocutor;
 import org.icij.datashare.db.JooqTaskRepository;
 import org.icij.datashare.db.RepositoryFactoryImpl;
@@ -152,6 +153,8 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
     protected CommonMode(Properties properties) {
         propertiesProvider = properties == null ? new PropertiesProvider() : new PropertiesProvider(
                 properties.getProperty(PropertiesProvider.SETTINGS_OPT)).overrideWith(properties);
+        // After the fold-in: the settings file can bring a digestProjectName back next to noDigestProject.
+        DatashareOptions.dropDigestProjectNameWhenDisabled(propertiesProvider.getProperties());
         this.mode = getMode(properties);
         DeliverableService.allowsInsecureUrlInstall(propertiesProvider); // fail at launch on an invalid value
 

@@ -18,9 +18,12 @@ import org.icij.datashare.session.UsersIdProviderCache;
 import org.icij.datashare.session.UsersIdProviderRedisCache;
 import org.icij.datashare.session.UsersInDb;
 import org.icij.datashare.session.UsersInRedis;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import org.icij.datashare.extract.MemoryDocumentCollectionFactory;
 import java.util.HashMap;
@@ -36,6 +39,39 @@ import static org.icij.datashare.cli.DatashareCliOptions.DEFAULT_QUEUE_TYPE;
 import static org.icij.datashare.cli.DatashareCliOptions.REDIS_POOL_SIZE_OVERHEAD;
 
 public class CommonModeTest {
+    @Rule
+    public final TemporaryFolder tmp = new TemporaryFolder();
+
+    @Test
+    public void test_no_digest_project_drops_the_digest_project_name_of_the_settings_file() throws IOException {
+        // PropertiesProvider.save() writes digestProjectName, so a file saved from the UI carries one.
+        Path settings = tmp.newFile("datashare.properties").toPath();
+        Files.writeString(settings, "noDigestProject=true\ndigestProjectName=local-datashare\n");
+
+        CommonMode mode = CommonMode.create(new HashMap<>() {{
+            put("mode", Mode.LOCAL.name());
+            put("queueType", QueueType.MEMORY.name());
+            put("settings", settings.toString());
+        }});
+
+        assertThat(mode.propertiesProvider.get("noDigestProject").orElse(null)).isEqualTo("true");
+        assertThat(mode.propertiesProvider.get("digestProjectName").isPresent()).isFalse();
+    }
+
+    @Test
+    public void test_the_digest_project_name_of_the_settings_file_is_kept_with_the_digest_project() throws IOException {
+        Path settings = tmp.newFile("datashare.properties").toPath();
+        Files.writeString(settings, "noDigestProject=false\ndigestProjectName=my-project\n");
+
+        CommonMode mode = CommonMode.create(new HashMap<>() {{
+            put("mode", Mode.LOCAL.name());
+            put("queueType", QueueType.MEMORY.name());
+            put("settings", settings.toString());
+        }});
+
+        assertThat(mode.propertiesProvider.get("digestProjectName").orElse(null)).isEqualTo("my-project");
+    }
+
     @Test
     public void test_has_redis_property() {
         CommonMode modeWithRedis = CommonMode.create(new HashMap<>() {{

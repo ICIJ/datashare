@@ -101,6 +101,37 @@ public class SettingsDefaultsTest extends AbstractDatashareCommandTest {
     }
 
     @Test
+    public void test_a_settings_file_disables_the_digest_project_even_with_a_digest_project_name() throws IOException {
+        // PropertiesProvider.save() writes digestProjectName, so a file saved from the UI carries one.
+        Path settings = settingsFile("noDigestProject=true\ndigestProjectName=local-datashare\n");
+
+        Properties props = mergedAsCommonModeDoes(settings, "app", "start");
+
+        assertThat(props).includes(entry("noDigestProject", "true"));
+        assertThat(props.getProperty("digestProjectName")).isNull();
+    }
+
+    @Test
+    public void test_a_bare_flag_drops_the_digest_project_name_of_the_settings_file() throws IOException {
+        Path settings = settingsFile("digestProjectName=local-datashare\n");
+
+        Properties props = mergedAsCommonModeDoes(settings, "--noDigestProject", "app", "start");
+
+        assertThat(props).includes(entry("noDigestProject", "true"));
+        assertThat(props.getProperty("digestProjectName")).isNull();
+    }
+
+    @Test
+    public void test_an_explicit_false_keeps_the_digest_project_name_of_the_settings_file() throws IOException {
+        Path settings = settingsFile("noDigestProject=true\ndigestProjectName=my-project\n");
+
+        Properties props = mergedAsCommonModeDoes(settings, "--noDigestProject=false", "app", "start");
+
+        assertThat(props).includes(entry("noDigestProject", "false"));
+        assertThat(props).includes(entry("digestProjectName", "my-project"));
+    }
+
+    @Test
     public void test_a_settings_file_can_enable_the_browser_open_link() throws IOException {
         Path settings = settingsFile("browserOpenLink=true\n");
 
@@ -157,12 +188,18 @@ public class SettingsDefaultsTest extends AbstractDatashareCommandTest {
         return file;
     }
 
-    /** CommonMode's fold-in: the CLI properties are applied over the settings file with a putAll. */
+    /**
+     * CommonMode's fold-in: the CLI properties are applied over the settings file with a putAll, then
+     * digestProjectName is dropped when the digest project is disabled.
+     */
     private Properties mergedAsCommonModeDoes(Path settings, String... args) {
         String[] withSettings = new String[args.length + 2];
         withSettings[0] = "-s";
         withSettings[1] = settings.toString();
         System.arraycopy(args, 0, withSettings, 2, args.length);
-        return new PropertiesProvider(settings.toString()).overrideWith(parse(withSettings)).getProperties();
+        Properties merged =
+                new PropertiesProvider(settings.toString()).overrideWith(parse(withSettings)).getProperties();
+        DatashareOptions.dropDigestProjectNameWhenDisabled(merged);
+        return merged;
     }
 }
