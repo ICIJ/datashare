@@ -279,6 +279,7 @@ public final class DatashareCliOptions {
     public static final String DEFAULT_REDIS_ADDRESS = EnvUtils.resolveUri("redis", "redis://redis:6379");
     public static final String DEFAULT_USER = "local";
     public static final boolean DEFAULT_BROWSER_OPEN_LINK = false;
+    public static final boolean DEFAULT_EXPERIMENTAL = false;
     public static final boolean DEFAULT_NO_DIGEST_PROJECT = false;
     public static final boolean DEFAULT_OCR = true;
     public static final String DEFAULT_OCR_TIMEOUT = "12h";
@@ -667,6 +668,11 @@ public final class DatashareCliOptions {
     static void enableBrowserOpenLink(OptionParser parser) {
         parser.acceptsAll(singletonList(BROWSER_OPEN_LINK_OPT), "try to open link in the default browser")
               .withRequiredArg().ofType(Boolean.class).defaultsTo(DEFAULT_BROWSER_OPEN_LINK);
+    }
+
+    static void enableExperimental(OptionParser parser) {
+        parser.acceptsAll(singletonList(EXPERIMENTAL_OPT), "Enable experimental features")
+              .withRequiredArg().ofType(Boolean.class).defaultsTo(DEFAULT_EXPERIMENTAL);
     }
 
     static void enableOcr(OptionParser parser) {

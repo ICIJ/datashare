@@ -8,6 +8,7 @@ import java.nio.file.Paths;
 import java.util.Properties;
 import static org.icij.datashare.PropertiesProvider.ALLOW_INSECURE_ADDON_URL_INSTALL_OPT;
 import static org.icij.datashare.PropertiesProvider.DEFAULT_SESSION_TTL_SECONDS;
+import static org.icij.datashare.PropertiesProvider.EXPERIMENTAL_OPT;
 import static org.icij.datashare.PropertiesProvider.REPORT_NAME_OPT;
 import static org.icij.datashare.PropertiesProvider.SESSION_TTL_SECONDS_OPT;
 import static org.icij.datashare.PropertiesProvider.TCP_LISTEN_PORT_OPT;
@@ -34,6 +35,8 @@ public class ServerOptions {
     @Option(names = {"--browserOpenLink"}, description = "Open link in default browser", defaultValue = "false",
             arity = "0..1", fallbackValue = "true")
     boolean browserOpenLink;
+    @Option(names = {"--experimental"}, description = "Enable experimental features", defaultValue = "false")
+    boolean experimental;
     @Option(names = {"--allowInsecureAddonUrlInstall"}, defaultValue = "false",
             description = "Allow the web API to install plugins/extensions from any https URL, " +
                           "not only the ones of the registry (insecure: runs unverified code). Command line " +
@@ -134,6 +137,7 @@ public class ServerOptions {
         DatashareOptions.putIfNotNull(props, CORS_OPT, cors);
         DatashareOptions.putIfNotNull(props, ROOT_HOST_OPT, rootHost);
         DatashareOptions.put(props, BROWSER_OPEN_LINK_OPT, browserOpenLink);
+        DatashareOptions.put(props, EXPERIMENTAL_OPT, experimental);
         DatashareOptions.putIfTrue(props, ALLOW_INSECURE_ADDON_URL_INSTALL_OPT, allowInsecureAddonUrlInstall);
         DatashareOptions.putIfNotNull(props, PROTECTED_URI_PREFIX_OPT, protectedUriPrefix);
         DatashareOptions.putIfNotNull(props, STATUS_ALLOWED_NETS_OPT, statusAllowedNets);

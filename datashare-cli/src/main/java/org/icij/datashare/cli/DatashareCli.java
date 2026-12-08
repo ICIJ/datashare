@@ -159,6 +159,7 @@ public class DatashareCli {
         DatashareCliOptions.nlpParallelism(parser);
         DatashareCliOptions.followSymlinks(parser);
         DatashareCliOptions.enableBrowserOpenLink(parser);
+        DatashareCliOptions.enableExperimental(parser);
         DatashareCliOptions.allowInsecureAddonUrlInstall(parser);
         DatashareCliOptions.embeddedDocumentDownloadMaxSize(parser);
         DatashareCliOptions.batchSearchMaxTime(parser);
