@@ -12,7 +12,7 @@ public class JsonData {
 
     public Properties asProperties() {
         Properties properties = new Properties();
-        properties.putAll(data);
+        data.forEach((key, value) -> properties.setProperty(key, value.toString()));
         return properties;
     }
 
