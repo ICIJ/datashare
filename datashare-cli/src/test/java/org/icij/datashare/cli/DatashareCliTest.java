@@ -60,6 +60,18 @@ public class DatashareCliTest {
     }
 
     @Test
+    public void test_experimental_opt_defaults_to_false() {
+        cli.parseArguments(new String[] {});
+        assertThat(cli.properties).includes(entry("experimental", "false"));
+    }
+
+    @Test
+    public void test_experimental_opt() {
+        cli.parseArguments(new String[] {"--experimental", "true"});
+        assertThat(cli.properties).includes(entry("experimental", "true"));
+    }
+
+    @Test
     public void test_tcp_listen_port_opt() {
         cli.parseArguments(new String[] {"--tcpListenPort=7777"});
         assertThat(cli.properties).includes(entry("tcpListenPort", "7777"));
