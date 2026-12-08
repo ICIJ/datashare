@@ -108,6 +108,17 @@ public class CommonModeTest {
     }
 
     @Test
+    public void test_invalid_experimental_stops_the_launch() {
+        IllegalArgumentException invalid = assertThrows(IllegalArgumentException.class,
+                () -> CommonMode.create(new HashMap<>() {{
+                    put("mode", Mode.LOCAL.name());
+                    put("experimental", "yes");
+                }}));
+
+        assertThat(invalid.getMessage()).isEqualTo("experimental must be true or false, got: yes");
+    }
+
+    @Test
     public void test_invalid_allow_insecure_addon_url_install_stops_the_launch() {
         IllegalArgumentException invalid = assertThrows(IllegalArgumentException.class,
                 () -> CommonMode.create(new HashMap<>() {{

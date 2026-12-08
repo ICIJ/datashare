@@ -20,6 +20,7 @@ import static java.util.Optional.empty;
 import static java.util.Optional.of;
 import static org.fest.assertions.Assertions.assertThat;
 import static org.fest.assertions.MapAssert.entry;
+import static org.junit.Assert.assertThrows;
 
 public class PropertiesProviderTest {
     @Rule public TemporaryFolder folder = new TemporaryFolder();
@@ -386,9 +387,22 @@ public class PropertiesProviderTest {
     }
 
     @Test
-    public void test_is_experimental_false_when_false_or_empty() {
+    public void test_is_experimental_false_when_false() {
         assertThat(new PropertiesProvider(Map.of("experimental", "false")).isExperimental()).isFalse();
+    }
+
+    @Test
+    public void test_is_experimental_false_when_empty() {
         assertThat(new PropertiesProvider(Map.of("experimental", "")).isExperimental()).isFalse();
+    }
+
+    @Test
+    public void test_is_experimental_rejects_a_non_boolean_value() {
+        PropertiesProvider provider = new PropertiesProvider(Map.of("experimental", "1"));
+
+        IllegalArgumentException invalid = assertThrows(IllegalArgumentException.class, provider::isExperimental);
+
+        assertThat(invalid.getMessage()).isEqualTo("experimental must be true or false, got: 1");
     }
 
     @Test

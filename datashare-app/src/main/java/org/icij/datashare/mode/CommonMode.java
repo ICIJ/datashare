@@ -159,6 +159,7 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
         Properties defaults = new Properties();
         defaults.setProperty(PropertiesProvider.EXPERIMENTAL_OPT, "false");
         propertiesProvider.mergeWith(defaults);
+        propertiesProvider.isExperimental(); // fail at launch on an invalid value
         this.mode = getMode(properties);
         DeliverableService.allowsInsecureUrlInstall(propertiesProvider); // fail at launch on an invalid value
 

@@ -158,7 +158,14 @@ public class PropertiesProvider {
     }
 
     public boolean isExperimental() {
-        return Boolean.parseBoolean(get(EXPERIMENTAL_OPT).orElse("false"));
+        String value = get(EXPERIMENTAL_OPT).orElse("");
+        if (value.isEmpty()) {
+            return false;
+        }
+        if (!"true".equalsIgnoreCase(value) && !"false".equalsIgnoreCase(value)) {
+            throw new IllegalArgumentException(EXPERIMENTAL_OPT + " must be true or false, got: " + value);
+        }
+        return Boolean.parseBoolean(value);
     }
 
     public PropertiesProvider mergeWith(final Properties properties) {
