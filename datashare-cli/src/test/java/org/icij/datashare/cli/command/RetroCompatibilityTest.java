@@ -135,6 +135,13 @@ public class RetroCompatibilityTest {
     }
 
     @Test
+    public void test_parity_experimental_false() {
+        Properties legacy = parseLegacy("--experimental=false");
+        assertThat(legacy.getProperty("experimental")).isEqualTo("false");
+        assertPropertyEqual(legacy, parseNew("app", "start", "--experimental=false"), "experimental");
+    }
+
+    @Test
     public void test_experimental_accepted_launch_forms() {
         assertThat(parseLegacy("--experimental", "true").getProperty("experimental")).isEqualTo("true");
         assertThat(parseLegacy("--experimental=true").getProperty("experimental")).isEqualTo("true");
