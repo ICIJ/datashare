@@ -672,7 +672,7 @@ public final class DatashareCliOptions {
     static void enableExperimental(OptionParser parser) {
         parser.acceptsAll(singletonList(EXPERIMENTAL_OPT), "Enable experimental features (--experimental=true)")
               // No defaultsTo: it would mask DS_DOCKER_EXPERIMENTAL and the settings file (default set in CommonMode)
-              .withRequiredArg().ofType(Boolean.class);
+              .withRequiredArg();
     }
 
     static void enableOcr(OptionParser parser) {

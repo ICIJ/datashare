@@ -66,6 +66,12 @@ public class DatashareCliTest {
     }
 
     @Test
+    public void test_experimental_opt_keeps_an_invalid_value_for_the_launch_check() {
+        cli.parseArguments(new String[] {"--experimental=1"});
+        assertThat(cli.properties).includes(entry("experimental", "1"));
+    }
+
+    @Test
     public void test_experimental_opt() {
         cli.parseArguments(new String[] {"--experimental", "true"});
         assertThat(cli.properties).includes(entry("experimental", "true"));
