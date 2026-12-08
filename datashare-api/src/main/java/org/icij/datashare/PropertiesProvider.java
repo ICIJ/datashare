@@ -32,6 +32,7 @@ public class PropertiesProvider {
     private static final String DEFAULT_DATASHARE_PROPERTIES_FILE_NAME = "datashare.properties";
     private static final String PREFIX = "DS_DOCKER_";
     public static final String ALLOW_INSECURE_ADDON_URL_INSTALL_OPT = "allowInsecureAddonUrlInstall";
+    public static final String EXPERIMENTAL_OPT = "experimental";
     /** Options set at launch only (command line or DS_DOCKER_* env var): never read from nor saved to the settings file. */
     public static final Set<String> LAUNCH_ONLY_OPTS = Set.of(ALLOW_INSECURE_ADDON_URL_INSTALL_OPT);
     public static final String SET_NAME_OPTION = "filterSet";
@@ -154,6 +155,10 @@ public class PropertiesProvider {
     public Optional<String> get(final String propertyName) {
         return getProperties().getProperty(propertyName) == null ? Optional.empty() :
                Optional.of((getProperties().getProperty(propertyName)));
+    }
+
+    public boolean isExperimental() {
+        return Boolean.parseBoolean(get(EXPERIMENTAL_OPT).orElse("false"));
     }
 
     public PropertiesProvider mergeWith(final Properties properties) {
