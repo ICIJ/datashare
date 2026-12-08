@@ -379,4 +379,31 @@ public class PropertiesProviderTest {
             }
         }
     }
+
+    @Test
+    public void test_is_experimental_false_when_missing() {
+        assertThat(new PropertiesProvider(new HashMap<String, Object>()).isExperimental()).isFalse();
+    }
+
+    @Test
+    public void test_is_experimental_false_when_false_or_empty() {
+        assertThat(new PropertiesProvider(Map.of("experimental", "false")).isExperimental()).isFalse();
+        assertThat(new PropertiesProvider(Map.of("experimental", "")).isExperimental()).isFalse();
+    }
+
+    @Test
+    public void test_is_experimental_true_ignoring_case() {
+        assertThat(new PropertiesProvider(Map.of("experimental", "TRUE")).isExperimental()).isTrue();
+    }
+
+    @Test
+    public void test_is_experimental_follows_live_override() {
+        PropertiesProvider provider = new PropertiesProvider(Map.of("experimental", "false"));
+        Properties patch = new Properties();
+        patch.setProperty("experimental", "true");
+
+        provider.overrideWith(patch);
+
+        assertThat(provider.isExperimental()).isTrue();
+    }
 }
