@@ -109,13 +109,15 @@ public record ExtractionMapping(String id, String projectId, String userId, Stri
                 return Stream.empty();
             }
             String entity = "entity '" + alias + "'";
-            return present(nulViolation(keyLiteral, "the key literal of " + entity), violationWhen(keyLiteral.isBlank(),
-                                                                                                   entity +
-                                                                                                   " has a blank key literal, which hashes like no literal at all"),
-                           violationWhen(idColumn != null, entity +
-                                                           " has both an id column and a key literal, and a verbatim id carries no literal"),
-                           violationWhen(keys.isEmpty() && idColumn == null, entity +
-                                                                             " has a key literal but no key, and a row-scoped id carries no literal"));
+            String blankMessage = entity + " has a blank key literal, which hashes like no literal at all";
+            String idColumnMessage =
+                    entity + " has both an id column and a key literal, and a verbatim id carries no literal";
+            String noKeyMessage = entity + " has a key literal but no key, and a row-scoped id carries no literal";
+            Optional<String> nul = nulViolation(keyLiteral, "the key literal of " + entity);
+            Optional<String> blank = violationWhen(keyLiteral.isBlank(), blankMessage);
+            Optional<String> withIdColumn = violationWhen(idColumn != null, idColumnMessage);
+            Optional<String> withoutKey = violationWhen(keys.isEmpty() && idColumn == null, noKeyMessage);
+            return present(nul, blank, withIdColumn, withoutKey);
         }
 
         private Stream<String> idColumnViolations(String alias) {
@@ -123,23 +125,26 @@ public record ExtractionMapping(String id, String projectId, String userId, Stri
                 return Stream.empty();
             }
             String entity = "entity '" + alias + "'";
-            return present(nulViolation(idColumn, "the id column name of " + entity), violationWhen(idColumn.isEmpty(),
-                                                                                                    entity +
-                                                                                                    " has a blank id column name, which no header can match"),
-                           violationWhen(!keys.isEmpty(),
-                                         entity + " has both an id column and a key, and an id is read one way only"));
+            String blankMessage = entity + " has a blank id column name, which no header can match";
+            String withKeyMessage = entity + " has both an id column and a key, and an id is read one way only";
+            Optional<String> nul = nulViolation(idColumn, "the id column name of " + entity);
+            Optional<String> blank = violationWhen(idColumn.isEmpty(), blankMessage);
+            Optional<String> withKey = violationWhen(!keys.isEmpty(), withKeyMessage);
+            return present(nul, blank, withKey);
         }
 
         private static Stream<String> filterViolations(String alias, Map.Entry<String, String> filter) {
             String column = filter.getKey();
             String value = filter.getValue();
             String entity = "entity '" + alias + "'";
-            return present(nulViolation(column, "the filter column name of " + entity),
-                           nulViolation(value, "the filter value of " + entity), violationWhen(column.isEmpty(),
-                                                                                               entity +
-                                                                                               " has a blank filter column name, which no header can match"),
-                           violationWhen(value.isEmpty(), entity + " has a blank filter value on column '" + column +
-                                                          "', which no row can match"));
+            String blankColumnMessage = entity + " has a blank filter column name, which no header can match";
+            String blankValueMessage =
+                    entity + " has a blank filter value on column '" + column + "', which no row can match";
+            Optional<String> nulColumn = nulViolation(column, "the filter column name of " + entity);
+            Optional<String> nulValue = nulViolation(value, "the filter value of " + entity);
+            Optional<String> blankColumn = violationWhen(column.isEmpty(), blankColumnMessage);
+            Optional<String> blankValue = violationWhen(value.isEmpty(), blankValueMessage);
+            return present(nulColumn, nulValue, blankColumn, blankValue);
         }
     }
 
@@ -183,17 +188,23 @@ public record ExtractionMapping(String id, String projectId, String userId, Stri
 
         private Stream<String> violations(String alias, String property, DateFormats formats) {
             String where = "property '" + property + "' on entity '" + alias + "'";
-            Stream<String> valueViolations = present(violationWhen(literal != null && literal.isBlank(), where +
-                                                                                                         " has a blank literal, which no row can store"),
-                                                     nulViolation(literal, "the literal of " + where),
-                                                     nulViolation(join, "the join separator of " + where));
-            Stream<String> columnNulViolations =
-                    columns.stream().flatMap(column -> nulViolation(column, "the column name of " + where).stream());
-            Stream<String> columnViolations = present(violationWhen(columns.contains(""), where +
-                                                                                          " has a blank column name, which no header can match"),
-                                                      dateFormatViolation(where, formats));
+            boolean hasBlankLiteral = literal != null && literal.isBlank();
+            Optional<String> blankLiteral =
+                    violationWhen(hasBlankLiteral, where + " has a blank literal, which no row can store");
+            Optional<String> nulLiteral = nulViolation(literal, "the literal of " + where);
+            Optional<String> nulJoin = nulViolation(join, "the join separator of " + where);
+            Stream<String> columnNulViolations = columns.stream().flatMap(column -> nulColumnViolation(column, where));
+            String blankColumnMessage = where + " has a blank column name, which no header can match";
+            Optional<String> blankColumn = violationWhen(columns.contains(""), blankColumnMessage);
+            Optional<String> unusableDateFormat = dateFormatViolation(where, formats);
+            Stream<String> valueViolations = present(blankLiteral, nulLiteral, nulJoin);
+            Stream<String> columnViolations = present(blankColumn, unusableDateFormat);
             Stream<Stream<String>> checks = Stream.of(valueViolations, columnNulViolations, columnViolations);
             return checks.flatMap(Function.identity());
+        }
+
+        private static Stream<String> nulColumnViolation(String column, String where) {
+            return nulViolation(column, "the column name of " + where).stream();
         }
 
         private Optional<String> dateFormatViolation(String where, DateFormats formats) {
@@ -220,9 +231,10 @@ public record ExtractionMapping(String id, String projectId, String userId, Stri
     public List<String> validate() {
         TargetModel target = TargetModelRegistry.get(model);
         DateFormats formats = new DateFormats();
-        Stream<String> sourceViolations =
-                present(nulViolation(options.sheet(), "the sheet name"), nulViolation(documentId, "the document id"),
-                        nulViolation(rootId, "the root id"));
+        Optional<String> nulSheet = nulViolation(options.sheet(), "the sheet name");
+        Optional<String> nulDocumentId = nulViolation(documentId, "the document id");
+        Optional<String> nulRootId = nulViolation(rootId, "the root id");
+        Stream<String> sourceViolations = present(nulSheet, nulDocumentId, nulRootId);
         Stream<String> mappingViolations = Stream.concat(idViolations(), sourceViolations);
         Stream<String> sortedAliases = new TreeSet<>(entities.keySet()).stream();
         Stream<String> entityViolations = sortedAliases.flatMap(alias -> entityViolations(target, alias, formats));
@@ -240,8 +252,8 @@ public record ExtractionMapping(String id, String projectId, String userId, Stri
 
     private Stream<String> entityViolations(TargetModel target, String alias, DateFormats formats) {
         EntityMapping entity = entities.get(alias);
-        Stream<String> shapeViolations = target.validateShape(entity.type(), entity.properties().keySet()).stream()
-                                               .map(violation -> "entity '" + alias + "': " + violation);
+        List<String> shapeErrors = target.validateShape(entity.type(), entity.properties().keySet());
+        Stream<String> shapeViolations = shapeErrors.stream().map(violation -> "entity '" + alias + "': " + violation);
         Stream<String> sortedProperties = new TreeSet<>(entity.properties().keySet()).stream();
         Stream<String> propertyViolations =
                 sortedProperties.flatMap(property -> propertyViolations(target, alias, property, formats));
@@ -261,10 +273,13 @@ public record ExtractionMapping(String id, String projectId, String userId, Stri
     private Stream<String> idViolations() {
         boolean isUsableId = ID_PATTERN.matcher(id).matches();
         boolean isValidProjectId = Project.NAME_PATTERN.matcher(projectId).matches();
-        return present(violationWhen(!isUsableId, "the mapping id '" + id + "' is not a letter or digit followed by " +
-                                                  "letters, digits, '.', '_' or '-', at most " + MAX_ID_LENGTH +
-                                                  " characters in all"), nulViolation(name, "the mapping name"),
-                       violationWhen(!isValidProjectId, "'" + projectId + "' is not a valid project id"));
+        String idMessage = "the mapping id '" + id + "' is not a letter or digit followed by " +
+                           "letters, digits, '.', '_' or '-', at most " + MAX_ID_LENGTH + " characters in all";
+        String projectIdMessage = "'" + projectId + "' is not a valid project id";
+        Optional<String> unusableId = violationWhen(!isUsableId, idMessage);
+        Optional<String> nulName = nulViolation(name, "the mapping name");
+        Optional<String> invalidProjectId = violationWhen(!isValidProjectId, projectIdMessage);
+        return present(unusableId, nulName, invalidProjectId);
     }
 
     // Every string a statement would carry is refused the same way and worded the same way: a NUL
