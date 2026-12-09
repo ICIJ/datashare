@@ -123,17 +123,22 @@ public class JooqStatementRepository implements StatementRepository {
     // taken verbatim from a column is the one way in: a hashed id carries its type. Only this run's
     // rows are read: a clash with another document has to stay writable, or a type change for an id
     // several documents hold could never be rolled out, each re-run refused over the others' rows.
-    // That clash is the rebuild's to refuse, until every document holding the id has been re-run.
+    // That clash is the rebuild's to refuse, before it drops the index, until every document holding
+    // the id has been re-run.
     private static void refuseTypeClashes(DSLContext create, Write write, List<Statement> chunk) {
         Set<String> entityIds = chunk.stream().map(Statement::entityId).collect(toCollection(TreeSet::new));
-        List<String> clashing =
-                create.select(STATEMENT.ENTITY_ID).from(STATEMENT).where(STATEMENT.PRJ_ID.eq(write.projectId()))
-                      .and(STATEMENT.ENTITY_ID.in(entityIds)).and(STATEMENT.RUN_ID.eq(write.runId()))
-                      .groupBy(STATEMENT.ENTITY_ID, STATEMENT.MODEL)
-                      .having(DSL.countDistinct(STATEMENT.ENTITY_TYPE).gt(1)).fetch(STATEMENT.ENTITY_ID);
+        Condition written = STATEMENT.PRJ_ID.eq(write.projectId()).and(STATEMENT.ENTITY_ID.in(entityIds))
+                                            .and(STATEMENT.RUN_ID.eq(write.runId()));
+        List<String> clashing = clashing(create, written);
         if (!clashing.isEmpty()) {
             throw new EntityTypeClash(write.projectId(), clashing);
         }
+    }
+
+    private static List<String> clashing(DSLContext create, Condition condition) {
+        return create.selectDistinct(STATEMENT.ENTITY_ID).from(STATEMENT).where(condition)
+                     .groupBy(STATEMENT.ENTITY_ID, STATEMENT.MODEL)
+                     .having(DSL.countDistinct(STATEMENT.ENTITY_TYPE).gt(1)).fetch(STATEMENT.ENTITY_ID);
     }
 
     // The delete keys on the caller's document and sheet while each row keys on its own provenance:
@@ -223,6 +228,11 @@ public class JooqStatementRepository implements StatementRepository {
             List<Row> group = rows.stream().filter(row -> model.equals(row.statement().model())).toList();
             return ModelEntity.from(group.stream().map(Row::statement).toList(), versions(group));
         });
+    }
+
+    @Override
+    public List<String> typeClashes(String projectId) {
+        return clashing(create(), STATEMENT.PRJ_ID.eq(projectId));
     }
 
     @Override

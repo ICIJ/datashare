@@ -24,6 +24,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static org.fest.assertions.Assertions.assertThat;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -157,6 +158,18 @@ public class EntitiesIndexRebuilderTest {
     }
 
     @Test
+    public void test_a_type_clash_is_refused_before_the_index_is_dropped() throws Exception {
+        statements.entities.add(entity("person-1", "Jane Doe"));
+        rebuilder.rebuild("prj");
+        statements.clashes.add("e-1");
+
+        EntityTypeClash clash = assertThrows(EntityTypeClash.class, () -> rebuilder.rebuild("prj"));
+
+        assertThat(clash.entityIds).containsOnly("e-1");
+        assertThat(search("{\"query\":{\"match_all\":{}}}")).contains("person-1");
+    }
+
+    @Test
     public void test_rebuild_repairs_an_index_created_with_the_wrong_mappings() throws Exception {
         Request create = new Request("PUT", "/" + Project.entitiesIndex("prj"));
         create.setJsonEntity("{\"mappings\":{\"properties\":{\"id\":{\"type\":\"integer\"}}}}");
@@ -198,6 +211,7 @@ public class EntitiesIndexRebuilderTest {
 
     private static class InMemoryStatements implements StatementRepository {
         private final List<ModelEntity> entities = new ArrayList<>();
+        private final List<String> clashes = new ArrayList<>();
 
         @Override
         public int save(String projectId, String runId, Stream<Statement> statements) {
@@ -219,6 +233,11 @@ public class EntitiesIndexRebuilderTest {
         @Override
         public <R> R entities(String projectId, Function<Stream<ModelEntity>, R> consumer) {
             return consumer.apply(entities.stream());
+        }
+
+        @Override
+        public List<String> typeClashes(String projectId) {
+            return clashes;
         }
 
         @Override

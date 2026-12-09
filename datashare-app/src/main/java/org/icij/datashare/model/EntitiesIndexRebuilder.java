@@ -30,6 +30,10 @@ public class EntitiesIndexRebuilder {
             // an unvalidated id reaches a _delete_by_query URL path, where "*" is a whole-cluster wipe
             throw new IllegalArgumentException("Bad format for project id : '" + projectId + "'");
         }
+        List<String> clashing = statements.typeClashes(projectId);
+        if (!clashing.isEmpty()) {
+            throw new EntityTypeClash(projectId, clashing);
+        }
         String indexName = Project.entitiesIndex(projectId);
         indexer.deleteIndex(indexName);
         indexer.createEntitiesIndex(projectId);
