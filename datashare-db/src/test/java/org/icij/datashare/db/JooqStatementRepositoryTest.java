@@ -333,6 +333,17 @@ public class JooqStatementRepositoryTest {
     }
 
     @Test
+    public void test_type_clashes_names_an_id_two_documents_hold_under_two_types() {
+        repository.save("prj", "run-1", Stream.of(Statement.of("ftm", "e-1", "Person", "name", "Ada",
+                new Statement.Provenance("doc-2", "", 2, "name"))));
+        repository.save("prj", "run-2", Stream.of(statement("e-1", "Company", "name", "ACME"),
+                                                  statement("e-2", "Person", "name", "Grace")));
+        repository.save("other", "run-1", Stream.of(statement("e-2", "Company", "name", "ACME")));
+
+        assertThat(repository.typeClashes("prj")).containsOnly("e-1");
+    }
+
+    @Test
     public void test_replace_refuses_one_id_under_two_types_across_rows() {
         SQLDialect dialect = RepositoryFactoryImpl.guessSqlDialectFrom(dbRule.dataSourceUrl);
         JooqStatementRepository chunked = new JooqStatementRepository(dbRule.dataSource, dialect, 1);

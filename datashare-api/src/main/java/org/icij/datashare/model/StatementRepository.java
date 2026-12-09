@@ -1,5 +1,6 @@
 package org.icij.datashare.model;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -54,6 +55,11 @@ public interface StatementRepository {
      *  then is one id written under two types by this write refused with {@link EntityTypeClash}. */
     Replaced replace(String projectId, String runId, String documentId, String sheet, Stream<Statement> statements,
                      boolean verbatimIds, Runnable beforeCommit);
+
+    /** The entity ids a project holds under two types within one model. An id read verbatim from a
+     *  column gets there when two documents give it different types, and the entities index cannot
+     *  be rebuilt until one of them is re-run. */
+    List<String> typeClashes(String projectId);
 
     /** The entity a project holds under this id. An id shared by two models yields the first model in
      *  natural order, since an entity belongs to one model, and the entity names the model it came
