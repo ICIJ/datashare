@@ -1242,6 +1242,44 @@ public class StatementBuilderTest {
     }
 
     @Test
+    public void test_the_columns_of_a_filtered_alias_no_row_matched_are_not_required() {
+        StatementBuilder builder = new StatementBuilder(mapping(Map.of(
+                "person", filtered("Person", "id", Map.of("schema", "Person"), Map.of("name", column("name"))),
+                "company", filtered("Company", "company_id", Map.of("schema", "Company"),
+                                    Map.of("name", column("legal_name"),
+                                           "registrationNumber", column("registration"))))), "");
+
+        builder.statements(row(Map.of("id", "e1", "schema", "Person", "name", "Jane")));
+
+        builder.requireEveryColumnSeen();
+        assertThat(builder.unmatchedFilters()).containsOnly("company");
+    }
+
+    @Test
+    public void test_a_property_column_no_matched_row_carries_is_counted_not_refused() {
+        StatementBuilder builder = new StatementBuilder(mapping(Map.of(
+                "company", filtered("Company", "id", Map.of("schema", "Company"),
+                                    Map.of("name", column("name"), "registrationNumber", column("registration"))))), "");
+
+        builder.statements(row(Map.of("id", "e1", "schema", "Company", "name", "ACME")));
+
+        builder.requireEveryColumnSeen();
+        assertThat(builder.skipped().get(CELL_MISSING)).isEqualTo(1L);
+    }
+
+    @Test
+    public void test_a_misspelled_id_column_of_a_matched_filtered_alias_fails_at_end_of_run() {
+        StatementBuilder builder = new StatementBuilder(mapping(Map.of(
+                "person", filtered("Person", "idd", Map.of("schema", "Person"), Map.of("name", column("name"))))), "");
+
+        builder.statements(row(Map.of("id", "e1", "schema", "Person", "name", "Jane")));
+
+        InvalidExtractionMapping refusal =
+                assertThrows(InvalidExtractionMapping.class, builder::requireEveryColumnSeen);
+        assertThat(refusal.getMessage()).contains("idd");
+    }
+
+    @Test
     public void test_an_alias_that_matched_but_was_unidentified_is_not_reported_unmatched() {
         StatementBuilder builder = new StatementBuilder(mapping(Map.of(
                 "person", filtered("Person", "id", Map.of("schema", "Person"), Map.of("name", column("name"))))), "");
