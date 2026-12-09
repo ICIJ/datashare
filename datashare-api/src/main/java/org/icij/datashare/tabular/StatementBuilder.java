@@ -46,6 +46,8 @@ public class StatementBuilder {
     private final Set<String> absent = new TreeSet<>();
     private final Set<String> seen = new TreeSet<>();
     private final Set<String> unmatched = new TreeSet<>();
+    private final Set<String> required = new TreeSet<>();
+    private final Map<String, Set<String>> identifyingOnceMatched = new HashMap<>();
     private final Map<String, Set<String>> unreported = new HashMap<>();
     private final List<String> aliases;
     private final boolean identifiesVerbatim;
@@ -112,13 +114,16 @@ public class StatementBuilder {
     // Formats compile without a guard: validate() already refused every pattern this mapping could
     // not run.
     private void declare(String alias, ExtractionMapping.EntityMapping entity) {
-        Set<String> own = new TreeSet<>(entity.keys());
+        Set<String> identifying = new TreeSet<>(entity.keys());
+        if (entity.idColumn() != null) {
+            identifying.add(entity.idColumn());
+        }
+        Set<String> own = new TreeSet<>(identifying);
         own.addAll(entity.filters().keySet());
+        required.addAll(entity.filters().keySet());
         if (!entity.filters().isEmpty()) {
             unmatched.add(alias);
-        }
-        if (entity.idColumn() != null) {
-            own.add(entity.idColumn());
+            identifyingOnceMatched.put(alias, identifying);
         }
         entity.properties().values().forEach(property -> {
             own.addAll(property.columns());
@@ -128,6 +133,9 @@ public class StatementBuilder {
         });
         unreported.put(alias, new HashSet<>(own));
         columns.addAll(own);
+        if (entity.filters().isEmpty()) {
+            required.addAll(own);
+        }
     }
 
     // Row.values pads a short row with empty strings, so a column the file does not have reads like
@@ -165,9 +173,17 @@ public class StatementBuilder {
 
     /** The same guard for a source whose records carry their own names: a column no row carried is
      *  named once the whole source has been read, because row 1 of a mixed source is one record
-     *  shape among several. */
+     *  shape among several. A filtered entity's property columns are not required, since an ftm
+     *  record omits a property it does not fill and a document may hold no record of a schema at
+     *  all; those are counted as missing instead. Its id columns are, once a row matched it. */
     public void requireEveryColumnSeen() {
-        List<String> never = columns.stream().filter(column -> !seen.contains(column)).toList();
+        Set<String> expected = new TreeSet<>(required);
+        for (Map.Entry<String, Set<String>> identifying : identifyingOnceMatched.entrySet()) {
+            if (!unmatched.contains(identifying.getKey())) {
+                expected.addAll(identifying.getValue());
+            }
+        }
+        List<String> never = expected.stream().filter(column -> !seen.contains(column)).toList();
         refuseMissing(never);
     }
 
