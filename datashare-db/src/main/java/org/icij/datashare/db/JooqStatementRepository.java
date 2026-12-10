@@ -105,15 +105,15 @@ public class JooqStatementRepository implements StatementRepository {
                 pending = false;
                 Replaced round =
                         new Replaced(retracting ? retract.applyAsInt(create) : 0, saveChunk(create, write, chunk));
-                if (verbatimIds) {
-                    refuseTypeClashes(create, write, chunk);
-                }
                 retracted += round.retracted();
                 written += round.written();
             }
             if (pending) {
                 retracted = retract.applyAsInt(create);
             }
+        }
+        if (verbatimIds) {
+            refuseTypeClashes(create, write);
         }
         return new Replaced(retracted, written);
     }
@@ -124,11 +124,10 @@ public class JooqStatementRepository implements StatementRepository {
     // rows are read: a clash with another document has to stay writable, or a type change for an id
     // several documents hold could never be rolled out, each re-run refused over the others' rows.
     // That clash is the rebuild's to refuse, before it drops the index, until every document holding
-    // the id has been re-run.
-    private static void refuseTypeClashes(DSLContext create, Write write, List<Statement> chunk) {
-        Set<String> entityIds = chunk.stream().map(Statement::entityId).collect(toCollection(TreeSet::new));
-        Condition written = STATEMENT.PRJ_ID.eq(write.projectId()).and(STATEMENT.ENTITY_ID.in(entityIds))
-                                            .and(STATEMENT.RUN_ID.eq(write.runId()));
+    // the id has been re-run. Checked once after the last chunk: inside the run's transaction the
+    // rows are uncommitted and unanalyzed, so a check per chunk scanned every row written so far.
+    private static void refuseTypeClashes(DSLContext create, Write write) {
+        Condition written = STATEMENT.PRJ_ID.eq(write.projectId()).and(STATEMENT.RUN_ID.eq(write.runId()));
         List<String> clashing = clashing(create, written);
         if (!clashing.isEmpty()) {
             throw new EntityTypeClash(write.projectId(), clashing);
