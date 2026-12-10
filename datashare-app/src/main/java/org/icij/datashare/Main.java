@@ -176,7 +176,7 @@ public class Main {
             String port = commonMode.properties().getProperty(PropertiesProvider.TCP_LISTEN_PORT_OPT);
             startSystemTray(port).ifPresent(commonMode::addCloseable);
             WebApp.start(commonMode);
-            if (QueueType.TEMPORAL == commonMode.getCurrentBatchQueueType()) {
+            if (QueueType.TEMPORAL == commonMode.getTaskManagerType()) {
                 TaskManagerTemporal taskManager = (TaskManagerTemporal) commonMode.get(TaskManager.class);
                 taskManager.reconcileTasks();
             }
