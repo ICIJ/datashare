@@ -357,6 +357,21 @@ public class JooqStatementRepositoryTest {
     }
 
     @Test
+    public void test_replace_checks_type_clashes_once_per_run_not_once_per_chunk() {
+        SQLDialect dialect = RepositoryFactoryImpl.guessSqlDialectFrom(dbRule.dataSourceUrl);
+        AtomicInteger clashChecks = new AtomicInteger();
+        DataSource counting = countingDataSource(dbRule.dataSource, "count(distinct", clashChecks);
+        JooqStatementRepository chunked = new JooqStatementRepository(counting, dialect, 1);
+        Stream<Statement> statements = Stream.of(statement("e-1", "Person", "name", "Ada"),
+                                                  statement("e-2", "Person", "name", "Grace"),
+                                                  statement("e-3", "Company", "name", "ACME"));
+
+        chunked.replace("prj", "run-1", "doc-1", "", statements, true, () -> {});
+
+        assertThat(clashChecks.get()).isEqualTo(1);
+    }
+
+    @Test
     public void test_one_id_under_one_type_in_two_projects_and_two_models_is_not_a_clash() {
         repository.save("prj", "run-1", Stream.of(statement("e-1", "Person", "name", "Ada")));
         repository.save("other", "run-1", Stream.of(statement("e-1", "Company", "name", "ACME")));
@@ -672,6 +687,27 @@ public class JooqStatementRepositoryTest {
                     Object result = invokeReal(real, method, args);
                     return "getConnection".equals(method.getName()) && result instanceof Connection connection
                             ? capturingConnection(connection, autoCommit, fetchSize) : result;
+                });
+    }
+
+    private static DataSource countingDataSource(DataSource real, String sqlFragment, AtomicInteger prepared) {
+        return (DataSource) Proxy.newProxyInstance(DataSource.class.getClassLoader(), new Class<?>[]{DataSource.class},
+                (proxy, method, args) -> {
+                    Object result = invokeReal(real, method, args);
+                    return "getConnection".equals(method.getName()) && result instanceof Connection connection
+                            ? countingConnection(connection, sqlFragment, prepared) : result;
+                });
+    }
+
+    private static Connection countingConnection(Connection real, String sqlFragment, AtomicInteger prepared) {
+        return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(), new Class<?>[]{Connection.class},
+                (proxy, method, args) -> {
+                    boolean preparing = "prepareStatement".equals(method.getName());
+                    String sql = preparing ? args[0].toString().toLowerCase() : "";
+                    if (sql.contains(sqlFragment)) {
+                        prepared.incrementAndGet();
+                    }
+                    return invokeReal(real, method, args);
                 });
     }
 
