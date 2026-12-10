@@ -1,5 +1,6 @@
 package org.icij.datashare.model;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -42,7 +43,23 @@ public interface StatementRepository {
      *  is cancelled part way leaves the sheet as the previous run wrote it. Refuses a statement whose provenance is not the document and sheet being
      *  replaced, since the delete keys on the arguments and the rows key on themselves. The rows
      *  written here are new, so the conditional upsert a plain save leans on cannot spare any. */
-    Replaced replace(String projectId, String runId, String documentId, String sheet, Stream<Statement> statements);
+    default Replaced replace(String projectId, String runId, String documentId, String sheet,
+                             Stream<Statement> statements) {
+        return replace(projectId, runId, documentId, sheet, statements, false, () -> {});
+    }
+
+    /** {@link #replace(String, String, String, String, Stream)}, running {@code beforeCommit} once
+     *  every statement is written and before the transaction commits: a check that throws there
+     *  rolls the retraction back with the whole write. {@code verbatimIds} says some entity id was
+     *  read from a column rather than hashed: only such an id can land under two types, so only
+     *  then is one id written under two types by this write refused with {@link EntityTypeClash}. */
+    Replaced replace(String projectId, String runId, String documentId, String sheet, Stream<Statement> statements,
+                     boolean verbatimIds, Runnable beforeCommit);
+
+    /** The entity ids a project holds under two types within one model. An id read verbatim from a
+     *  column gets there when two documents give it different types, and the entities index cannot
+     *  be rebuilt until one of them is re-run. */
+    List<String> typeClashes(String projectId);
 
     /** The entity a project holds under this id. An id shared by two models yields the first model in
      *  natural order, since an entity belongs to one model, and the entity names the model it came

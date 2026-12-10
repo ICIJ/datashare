@@ -5,6 +5,7 @@ import org.icij.datashare.model.Statement;
 import org.icij.datashare.model.StatementRepository;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,7 +41,8 @@ public class InMemoryStatementRepository implements StatementRepository {
 
     @Override
     public Replaced replace(String projectId, String runId, String documentId, String sheet,
-                            Stream<Statement> statements) {
+                            Stream<Statement> statements, boolean verbatimIds,
+                            Runnable beforeCommit) {
         String section = Statement.Provenance.sheetOrEmpty(sheet);
         Map<String, Statement> before = new LinkedHashMap<>(stored);
         int retracted = 0;
@@ -65,6 +67,7 @@ public class InMemoryStatementRepository implements StatementRepository {
             if (pending) {
                 retracted = deleteBySheet(projectId, documentId, sheet);
             }
+            beforeCommit.run();
         } catch (RuntimeException e) {
             stored.clear();
             stored.putAll(before);
@@ -88,6 +91,17 @@ public class InMemoryStatementRepository implements StatementRepository {
         stored.values().stream().collect(groupingBy(Statement::entityId))
               .forEach((id, group) -> entities.add(ModelEntity.from(group, Set.of("1"))));
         return consumer.apply(entities.stream());
+    }
+
+    @Override
+    public List<String> typeClashes(String projectId) {
+        Map<List<String>, Set<String>> typesOf = new LinkedHashMap<>();
+        for (Statement statement : stored.values()) {
+            List<String> entity = List.of(statement.entityId(), statement.model());
+            typesOf.computeIfAbsent(entity, key -> new HashSet<>()).add(statement.entityType());
+        }
+        return typesOf.entrySet().stream().filter(entity -> entity.getValue().size() > 1)
+                      .map(entity -> entity.getKey().get(0)).distinct().toList();
     }
 
     @Override
