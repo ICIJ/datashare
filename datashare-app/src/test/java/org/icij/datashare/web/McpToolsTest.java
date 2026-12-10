@@ -759,6 +759,22 @@ public class McpToolsTest extends AbstractProdWebServerTest {
     }
 
     @Test
+    public void test_list_tasks_does_not_name_a_project_closed_to_the_mcp_in_the_owner_of_an_open_task() throws Exception {
+        closedToMcp.add("secret");
+        serveAs("local", "open", "secret");
+        // the owner is stored with every project it is granted, including the closed one
+        Task<?> onOpen = new Task<>("org.icij.datashare.tasks.ScanTask", localUser("local", "open", "secret"),
+                                    Map.of("defaultProject", "open"));
+        when(taskManager.getTasks(any(TaskFilters.class))).thenAnswer(call -> java.util.stream.Stream.of(onOpen));
+        when(batchSearchRepository.getRecords(any(), any())).thenReturn(List.of());
+
+        JsonNode tasks = payload(call("local", "list_tasks", "{}"));
+
+        assertThat(ids(tasks)).containsOnly(onOpen.id);
+        assertThat(tasks.toString()).doesNotContain("secret");
+    }
+
+    @Test
     public void test_list_tasks_keeps_a_task_naming_no_project_for_a_session_user() throws Exception {
         serveAs("local", "foo");
         Task<?> onNoProject = new Task<>("org.icij.datashare.tasks.ScanTask", localUser("local"), Map.of());
