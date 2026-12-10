@@ -30,6 +30,8 @@ import org.icij.datashare.json.JsonObjectMapper;
 import org.icij.datashare.policies.Authorizer;
 import org.icij.datashare.policies.Role;
 import org.icij.datashare.policies.TaskPolicy;
+import org.icij.datashare.policies.TaskPolicyChecker;
+import org.icij.datashare.session.DatashareUser;
 import org.icij.datashare.session.ScopedUser;
 import org.icij.datashare.tasks.*;
 import org.icij.datashare.text.Project;
@@ -78,7 +80,8 @@ public class TaskResource {
     private final TaskFinder taskFinder;
     private final PropertiesProvider propertiesProvider;
     private final BatchSearchRepository batchSearchRepository;
-    ;
+    private final TaskPolicyChecker taskPolicyChecker;
+    private final TaskSpecRegistry taskSpecRegistry;
     private final ModeVerifier modeVerifier;
     private final int MAX_BATCH_SIZE = 60000;
     private static final Logger logger = LoggerFactory.getLogger(TaskResource.class);
@@ -86,13 +89,16 @@ public class TaskResource {
     @Inject
     public TaskResource(final DatashareTaskFactory taskFactory, final TaskManager taskManager,
                         final PropertiesProvider propertiesProvider, final BatchSearchRepository batchSearchRepository,
-                        final TaskFinder taskFinder) {
+                        final TaskFinder taskFinder, final TaskPolicyChecker taskPolicyChecker,
+                        final TaskSpecRegistry taskSpecRegistry) {
         this.taskFactory = taskFactory;
         this.taskManager = taskManager;
         this.propertiesProvider = propertiesProvider;
         this.batchSearchRepository = batchSearchRepository;
         this.modeVerifier = new ModeVerifier(propertiesProvider);
         this.taskFinder = taskFinder;
+        this.taskPolicyChecker = taskPolicyChecker;
+        this.taskSpecRegistry = taskSpecRegistry;
     }
 
     @Operation(description = """
@@ -164,45 +170,85 @@ public class TaskResource {
 
     @Operation(description = "Create a task with JSON body",
             requestBody = @RequestBody(description = "the task creation body", required = true,
-                    content = @Content(schema = @Schema(implementation = Task.class))),
+                    content = @Content(schema = @Schema(implementation = TaskCreationRequest.class))),
             parameters = {@Parameter(name = "group", description = "group id", in = ParameterIn.QUERY)})
     @ApiResponse(responseCode = "201", description = "the task has been created",
             content = @Content(schema = @Schema(implementation = TaskResponse.class)))
     @ApiResponse(responseCode = "200", description = "the task was already existing")
     @ApiResponse(responseCode = "400",
-            description = "bad request, for example the task payload id is not the same as the url id",
+            description = "bad request: the task id is missing or differs from the url id, the task name is missing, the args contain a batch download or batch search, the id of a task with a spec does not start with '<name>-', the args of a task with a spec contain no project, or the args are rejected by the task spec (its message is returned)",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "403",
-            description = "the task is a Datashare pipeline task and the server is not in LOCAL or EMBEDDED mode")
+            description = "the task is a Datashare pipeline task and the server is not in LOCAL or EMBEDDED mode, the API key is out of scope, or the user does not have the required role on every project of the task (the role of the task spec, or project member for a task without a spec, on the default project in server mode when the args contain no project)")
     @ApiResponse(responseCode = "404", description = "returns 404 if the task doesn't exist")
     @Put("/:id")
-    public <V extends Serializable> Payload createTask(
+    public Payload createTask(
             @Parameter(name = "id", description = "task id", required = true, in = ParameterIn.PATH) String id,
-            Context context, Task<V> taskView) throws IOException {
+            Context context, TaskCreationRequest request) throws IOException {
         Group taskGroup = Optional.ofNullable(context.get("group")).map(Group::new).orElse(null);
-        if (taskView == null || id == null || !Objects.equals(taskView.id, id)) {
+        if (request == null || id == null || !Objects.equals(request.id(), id)) {
             return new JsonPayload(400, new ErrorResponse(
-                    "body should contain a taskView, URL id should be present and equal to body id"));
+                    "body should contain a task body, URL id should be present and equal to body id"));
         }
-        if (taskView.name == null) {
+        if (request.name() == null) {
             return new JsonPayload(400, new ErrorResponse("body should contain a task name"));
         }
-        if (taskView.args.containsKey("batchDownload") || taskView.args.containsKey("batchRecord")) {
+        HashMap<String, Object> args = request.args() == null ? new HashMap<>() : new HashMap<>(request.args());
+        if (args.containsKey("batchDownload") || args.containsKey("batchRecord")) {
             return new JsonPayload(400, new ErrorResponse(
                     "batch downloads and batch searches must be created with their dedicated endpoints"));
         }
-        if (DatashareTaskFactory.TASK_NAMES.contains(taskView.name)) {
+        if (DatashareTaskFactory.TASK_NAMES.contains(request.name())) {
             modeVerifier.checkAllowedMode(Mode.LOCAL, Mode.EMBEDDED);
         }
-        List<String> projectIds = TaskFinder.projectIdsOf(taskView);
+        Optional<TaskSpec> spec = taskSpecRegistry.find(request.name());
+        if (spec.isPresent()) {
+            return createSpecTask(spec.get(), request, args, taskGroup, context);
+        }
+        Task<Serializable> task = new Task<>(request.id(), request.name(), taskUser(context), args);
+        List<String> projectIds = TaskFinder.projectIdsOf(task);
+        if (Mode.SERVER.name().equals(propertiesProvider.get("mode").orElse(null)) && projectIds.isEmpty()) {
+            projectIds = List.of(propertiesProvider.get(DEFAULT_PROJECT_OPT).orElse(DEFAULT_DEFAULT_PROJECT));
+        }
         User creator = (User) context.currentUser();
-        if (isOutOfScope(creator, projectIds)) {
+        if (isOutOfScope(creator, projectIds) ||
+            !taskPolicyChecker.canCreate((DatashareUser) creator, projectIds, Role.PROJECT_MEMBER)) {
             return PayloadFormatter.error(Authorizer.INSUFFICIENT_ROLE, HttpStatus.FORBIDDEN);
         }
-        Task<V> task = new Task<>(taskView.id, taskView.name, taskUser(context), taskView.args);
         try {
             return new JsonPayload(201,
                                    new TaskResponse(notFoundIfUnknown(() -> taskManager.startTask(task, taskGroup))));
+        } catch (TaskAlreadyExists e) {
+            return new JsonPayload(200);
+        }
+    }
+
+    private Payload createSpecTask(TaskSpec spec, TaskCreationRequest request, HashMap<String, Object> args,
+                                   Group queryGroup, Context context) throws IOException {
+        if (!request.id().startsWith(spec.name() + "-")) {
+            return new JsonPayload(400, new ErrorResponse("task id should start with " + spec.name() + "-"));
+        }
+        HashMap<String, Object> specArgs = new HashMap<>(args);
+        specArgs.remove("user");
+        List<String> projectIds = spec.projects(specArgs);
+        if (projectIds.isEmpty()) {
+            return new JsonPayload(400, new ErrorResponse("task args should contain a project"));
+        }
+        User creator = (User) context.currentUser();
+        if (isOutOfScope(creator, projectIds) ||
+            !taskPolicyChecker.canCreate((DatashareUser) creator, projectIds, spec.requiredRole())) {
+            return PayloadFormatter.error(Authorizer.INSUFFICIENT_ROLE, HttpStatus.FORBIDDEN);
+        }
+        Map<String, Object> prepared;
+        try {
+            prepared = spec.prepare(specArgs, creator);
+        } catch (InvalidTaskArgs e) {
+            return new JsonPayload(400, new ErrorResponse(e.getMessage()));
+        }
+        Group group = spec.group().map(Group::new).orElse(queryGroup);
+        Task<Serializable> task = new Task<>(request.id(), request.name(), taskUser(context), new HashMap<>(prepared));
+        try {
+            return new JsonPayload(201, new TaskResponse(notFoundIfUnknown(() -> taskManager.startTask(task, group))));
         } catch (TaskAlreadyExists e) {
             return new JsonPayload(200);
         }

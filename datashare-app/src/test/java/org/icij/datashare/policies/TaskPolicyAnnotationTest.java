@@ -564,4 +564,29 @@ public class TaskPolicyAnnotationTest {
         assertEquals(403, result.code());
     }
 
+    @Test
+    public void test_can_create_with_role_on_project() {
+        assertThat(annotation.canCreate(new DatashareUser("cecile"), List.of(projectId), Role.PROJECT_EDITOR)).isTrue();
+    }
+
+    @Test
+    public void test_cannot_create_without_role_on_project() {
+        assertThat(annotation.canCreate(new DatashareUser("john"), List.of(projectId), Role.PROJECT_EDITOR)).isFalse();
+    }
+
+    @Test
+    public void test_cannot_create_unless_role_on_every_project() {
+        assertThat(annotation.canCreate(new DatashareUser("cecile"), List.of(projectId, "other"), Role.PROJECT_EDITOR)).isFalse();
+    }
+
+    @Test
+    public void test_cannot_create_without_project() {
+        assertThat(annotation.canCreate(new DatashareUser("cecile"), List.of(), Role.PROJECT_EDITOR)).isFalse();
+    }
+
+    @Test
+    public void test_allow_all_can_create() {
+        assertThat(TaskPolicyChecker.ALLOW_ALL.canCreate(new DatashareUser("john"), List.of(), Role.PROJECT_ADMIN)).isTrue();
+    }
+
 }
