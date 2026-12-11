@@ -11,7 +11,7 @@ import org.icij.datashare.batch.BatchSearchRecord;
 import org.icij.datashare.batch.BatchSearchRepository;
 import org.icij.datashare.json.JsonObjectMapper;
 import org.icij.datashare.session.DatashareUser;
-import org.icij.datashare.session.ScopedUser;
+import org.icij.datashare.session.NarrowedUser;
 import org.icij.datashare.text.ProjectProxy;
 import org.icij.datashare.user.User;
 import java.io.IOException;
@@ -74,14 +74,14 @@ public class TaskFinder {
     // the stored owner keeps all its projects, so a scoped key filtering on it could guess them:
     // its args filters run on what it can read instead
     private static TaskFilters filtersOnStoredTasks(User user, TaskFilters filters) {
-        if (user instanceof ScopedUser) {
+        if (user instanceof NarrowedUser) {
             return filters.withoutArgs();
         }
         return filters;
     }
 
     private static boolean matchesVisibleArgs(User user, TaskFilters filters, Task<?> task) {
-        if (!(user instanceof ScopedUser)) {
+        if (!(user instanceof NarrowedUser)) {
             return true;
         }
         Map<String, Object> visibleArgs = JsonObjectMapper.convertValue(task.args, VISIBLE_ARGS_TYPE);
@@ -135,10 +135,10 @@ public class TaskFinder {
 
     // the stored owner keeps all its projects: the task needs them when it runs
     private static <V extends Serializable> Task<?> seenBy(User user, Task<V> task) {
-        if (!(user instanceof ScopedUser scoped) || !Objects.equals(task.getUser(), user)) {
+        if (!(user instanceof NarrowedUser narrowedUser) || !Objects.equals(task.getUser(), user)) {
             return task;
         }
-        DatashareUser narrowed = new DatashareUser(scoped.getDetails());
+        DatashareUser narrowed = new DatashareUser(narrowedUser.getDetails());
         Map<String, Object> args = new HashMap<>(task.args);
         args.put(Task.USER_KEY, narrowed);
         return new Task<>(task.id, task.name, task.getState(), task.getProgress(), task.createdAt,
