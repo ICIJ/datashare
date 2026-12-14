@@ -2,6 +2,7 @@ package org.icij.datashare.text.artifact;
 
 import org.icij.datashare.text.Document;
 import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
+import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -17,8 +18,12 @@ public class ManifestRecorderTest {
     private static final String EMBEDDED_ID = "eeee1111222233334444555566667777";
     private static final String TASK_ID = "org.icij.datashare.tasks.IndexTask-a1b2c3";
     @Rule public TemporaryFolder tmp = new TemporaryFolder();
-    private final ManifestRepository repository = new FilesystemManifestRepository();
+    private ManifestRepository repository;
     private final RawArtifact raw = new RawArtifact();
+
+    @Before public void setUpRepository() {
+        repository = new FilesystemManifestRepository(projectRoot());
+    }
 
     private Path projectRoot() {
         return tmp.getRoot().toPath().resolve("prj");
@@ -46,7 +51,7 @@ public class ManifestRecorderTest {
 
         recorder(false).record(doc);
 
-        ManifestEntry entry = repository.get(ArtifactPath.dir(projectRoot(), doc.getId()), "raw");
+        ManifestEntry entry = repository.get(doc.getId(), "raw");
         assertThat(entry).isNotNull();
         assertThat(entry.isComplete()).isTrue();
         assertThat(entry.contentType()).isEqualTo("image/jpeg");
@@ -60,7 +65,7 @@ public class ManifestRecorderTest {
 
         recorder(false).record(doc);
 
-        assertThat(repository.get(ArtifactPath.dir(projectRoot(), doc.getId()), "raw").taskId()).isEqualTo(TASK_ID);
+        assertThat(repository.get(doc.getId(), "raw").taskId()).isEqualTo(TASK_ID);
     }
 
     @Test
@@ -70,7 +75,7 @@ public class ManifestRecorderTest {
 
         recorder(false).record(root);
 
-        assertThat(repository.get(ArtifactPath.dir(projectRoot(), root.getId()), "raw").taskId()).isEqualTo(TASK_ID);
+        assertThat(repository.get(root.getId(), "raw").taskId()).isEqualTo(TASK_ID);
     }
 
     @Test
@@ -79,19 +84,19 @@ public class ManifestRecorderTest {
 
         recorder(false).record(doc);
 
-        assertThat(repository.get(ArtifactPath.dir(projectRoot(), doc.getId()), "raw")).isNull();
+        assertThat(repository.get(doc.getId(), "raw")).isNull();
     }
 
     @Test
     public void test_null_task_input_entry_is_not_current() throws Exception {
         Document doc = embedded(EMBEDDED_ID);
         Path dir = ArtifactPath.dir(projectRoot(), doc.getId());
-        repository.put(dir, "raw", new ManifestEntry(ManifestEntryStatus.COMPLETE, null, null, null, null, null, null, null));
+        repository.put(doc.getId(), "raw", new ManifestEntry(ManifestEntryStatus.COMPLETE, null, null, null, null, null, null, null));
         writePayload(doc.getId());
 
         recorder(false).record(doc);
 
-        ManifestEntry entry = repository.get(dir, "raw");
+        ManifestEntry entry = repository.get(doc.getId(), "raw");
         assertThat(entry).isNotNull();
         assertThat(entry.filename()).isEqualTo("image2.jpg");
     }
@@ -103,7 +108,7 @@ public class ManifestRecorderTest {
 
         recorder(false).record(root);
 
-        ManifestEntry entry = repository.get(ArtifactPath.dir(projectRoot(), root.getId()), "raw");
+        ManifestEntry entry = repository.get(root.getId(), "raw");
         assertThat(entry.status()).isEqualTo(ManifestEntryStatus.EMPTY);
     }
 
@@ -112,24 +117,24 @@ public class ManifestRecorderTest {
         Document doc = embedded(EMBEDDED_ID);
         Path dir = ArtifactPath.dir(projectRoot(), doc.getId());
         // A terminal entry with the same taskInput already exists -> record(force=false) must skip.
-        repository.put(dir, "raw", ManifestEntry.empty(raw.taskInput()));
+        repository.put(doc.getId(), "raw", ManifestEntry.empty(raw.taskInput()));
         writePayload(doc.getId());
 
         recorder(false).record(doc);
 
-        assertThat(repository.get(dir, "raw").status()).isEqualTo(ManifestEntryStatus.EMPTY);
+        assertThat(repository.get(doc.getId(), "raw").status()).isEqualTo(ManifestEntryStatus.EMPTY);
     }
 
     @Test
     public void test_force_overwrites_current_entry() throws Exception {
         Document doc = embedded(EMBEDDED_ID);
         Path dir = ArtifactPath.dir(projectRoot(), doc.getId());
-        repository.put(dir, "raw", ManifestEntry.empty(raw.taskInput()));
+        repository.put(doc.getId(), "raw", ManifestEntry.empty(raw.taskInput()));
         writePayload(doc.getId());
 
         recorder(true).record(doc);
 
-        assertThat(repository.get(dir, "raw").filename()).isEqualTo("image2.jpg");
+        assertThat(repository.get(doc.getId(), "raw").filename()).isEqualTo("image2.jpg");
     }
 
     @Test
@@ -139,6 +144,6 @@ public class ManifestRecorderTest {
 
         recorder.record(doc);
 
-        assertThat(repository.get(ArtifactPath.dir(projectRoot(), doc.getId()), "raw")).isNull();
+        assertThat(repository.get(doc.getId(), "raw")).isNull();
     }
 }

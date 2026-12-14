@@ -30,10 +30,15 @@ public class FilesystemManifestRepository implements ManifestRepository {
     // is kept alive by that thread's own reference to it, so one dir still maps to one lock for as long
     // as it is in use, which is what the FileLock non-overlap guarantee below relies on.
     private static final ConcurrentMap<String, ReentrantLock> JVM_LOCKS = new MapMaker().weakValues().makeMap();
+    private final Path projectRoot;
+
+    public FilesystemManifestRepository(Path projectRoot) {
+        this.projectRoot = projectRoot;
+    }
 
     @Override
-    public ManifestEntry get(Path docArtifactDir, String type) throws IOException {
-        Path manifest = docArtifactDir.resolve(ArtifactPath.MANIFEST_FILE);
+    public ManifestEntry get(String docId, String type) throws IOException {
+        Path manifest = ArtifactPath.manifest(projectRoot, docId);
         // No manifest yet means nothing has been produced for this node; a present manifest
         // without this type's key means the same for that one type. Both read as "not found".
         if (!Files.exists(manifest)) {
@@ -47,33 +52,29 @@ public class FilesystemManifestRepository implements ManifestRepository {
     }
 
     @Override
-    public void put(Path docArtifactDir, String type, ManifestEntry entry) throws IOException {
-        inLock(docArtifactDir, () -> {
-            mergeEntryIntoManifest(docArtifactDir, type, entry);
-            return null;
-        });
+    public void put(String docId, String type, ManifestEntry entry) throws IOException {
+        inLock(docId, () -> mergeEntryIntoManifest(docId, type, entry));
     }
 
-    @Override
-    public <T> T inLock(Path docArtifactDir, ManifestAction<T> action) throws IOException {
+    @FunctionalInterface
+    private interface ManifestAction {
+        void run() throws IOException;
+    }
+
+    // Held only for the manifest merge: payload files are written before put() and are not covered.
+    private void inLock(String docId, ManifestAction action) throws IOException {
+        Path docArtifactDir = ArtifactPath.dir(projectRoot, docId);
         Files.createDirectories(docArtifactDir);
         // Serialise writers within this JVM first: a FileLock is owned per-JVM (not per-thread),
         // so two threads sharing the channel would otherwise collide on the same lock region.
         ReentrantLock jvmLock = lockFor(docArtifactDir);
         jvmLock.lock();
         try {
-            // The ReentrantLock is reentrant but a FileLock is not: a second tryLock() on the same
-            // region within one JVM throws OverlappingFileLockException. When we already hold the
-            // JVM lock (hold count > 1) the cross-process FileLock is already held by this thread's
-            // outer inLock, so the nested call runs the action without re-acquiring it.
-            if (jvmLock.getHoldCount() > 1) {
-                return action.run();
-            }
             try (FileChannel channel = FileChannel.open(docArtifactDir.resolve(LOCK_FILE), CREATE, WRITE);
                  FileLock fileLock = acquire(channel)) {
                 // Cross-process safety: across hosts sharing the artifactDir, only one writer
                 // mutates the manifest at a time while this file lock is held.
-                return action.run();
+                action.run();
             }
         } finally {
             jvmLock.unlock();
@@ -84,8 +85,8 @@ public class FilesystemManifestRepository implements ManifestRepository {
     // than through Map<String, ManifestEntry>: datashare-python owns other types in this file and writes
     // fields this record does not model, which a round-trip through ManifestEntry would destroy (the byte
     // offsets of a docling payload are the only copy there is).
-    private void mergeEntryIntoManifest(Path docArtifactDir, String type, ManifestEntry entry) throws IOException {
-        Path manifest = docArtifactDir.resolve(ArtifactPath.MANIFEST_FILE);
+    private void mergeEntryIntoManifest(String docId, String type, ManifestEntry entry) throws IOException {
+        Path manifest = ArtifactPath.manifest(projectRoot, docId);
         ObjectNode currentEntries = Files.exists(manifest) ? read(manifest) : MAPPER.createObjectNode();
         currentEntries.set(type, MAPPER.valueToTree(entry));
         writeAtomically(manifest, currentEntries);

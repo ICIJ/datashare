@@ -142,7 +142,7 @@ public class ArtifactResourceTest extends AbstractProdWebServerTest {
         get("/api/local-datashare/artifacts/page/" + DIGEST).should().respond(404);
         // The most likely real-world shape disagreement with datashare-python: 404 with an empty log
         // would be indistinguishable from "no page artifact for this document".
-        assertThat(logback.logs(Level.WARN).toString()).contains("no usable page count").contains(docDir.toString());
+        assertThat(logback.logs(Level.WARN).toString()).contains("no usable page count").contains(DIGEST);
     }
 
     @Test

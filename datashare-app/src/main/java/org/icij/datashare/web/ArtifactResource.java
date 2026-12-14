@@ -55,7 +55,6 @@ public class ArtifactResource {
     private final Indexer indexer;
     private final PropertiesProvider propertiesProvider;
     private final DocumentSourceAccess sources;
-    private final ArtifactReader reader = new ArtifactReader(new FilesystemManifestRepository());
 
     @Inject
     public ArtifactResource(Indexer indexer, PropertiesProvider propertiesProvider, DocumentSourceAccess sources) {
@@ -202,11 +201,19 @@ public class ArtifactResource {
                              document -> sources.source(document, project, serveInline, false));
     }
 
-    // Resolves the content-addressed dir of an existing document, for a route that has already
+    // The reader of one project's artifact store. Built per request because the project varies per
+    // request; it holds no state beyond the project root. Call after docId() has confirmed artifactDir is set.
+    private ArtifactReader reader(final String project) {
+        Path projectRoot = ArtifactPath.projectRoot(
+                Path.of(propertiesProvider.get(DatashareCliOptions.ARTIFACT_DIR_OPT).orElseThrow()), project);
+        return new ArtifactReader(new FilesystemManifestRepository(projectRoot), projectRoot);
+    }
+
+    // Resolves the id of an existing document (the key of its artifact dir), for a route that has already
     // checked project membership. Returns null when the document is unknown or artifactDir is unset
     // (both 404). The document is always resolved through the indexer first, so a URL cannot probe
     // arbitrary digests or another project's data.
-    private Path docArtifactDir(final String project, final String id, final String routing) {
+    private String docId(final String project, final String id, final String routing) {
         String root = ofNullable(routing).orElse(id);
         Entity entity = indexer.get(project, id, root, List.of("content", "content_translated"));
         Document document = asDocument(entity);
@@ -221,7 +228,7 @@ public class ArtifactResource {
                         DatashareCliOptions.ARTIFACT_DIR_OPT, id, project);
             return null;
         }
-        return ArtifactPath.dir(ArtifactPath.projectRoot(Path.of(artifactDir.get()), project), document.getId());
+        return document.getId();
     }
 
     private static Map<String, String> structureContentTypes() {
@@ -247,19 +254,20 @@ public class ArtifactResource {
 
     private Payload manifest(final String project, final String id, final String routing, final ArtifactType type,
                              final Collection<String> formats) throws IOException {
-        Path docArtifactDir = docArtifactDir(project, id, routing);
-        if (docArtifactDir == null) {
+        String docId = docId(project, id, routing);
+        if (docId == null) {
             return Payload.notFound();
         }
-        ManifestEntry entry = reader.servableEntry(docArtifactDir, type);
-        Integer pages = entry == null ? null : reader.servableTotal(docArtifactDir, type, entry);
+        ArtifactReader reader = reader(project);
+        ManifestEntry entry = reader.servableEntry(docId, type);
+        Integer pages = entry == null ? null : reader.servableTotal(docId, type, entry);
         if (pages == null) {
             return Payload.notFound();
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("pages", pages);
         if (!formats.isEmpty()) {
-            body.put("formats", reader.formats(docArtifactDir, type, entry, formats));
+            body.put("formats", reader.formats(docId, type, entry, formats));
         }
         return PayloadFormatter.json(body);
     }
@@ -267,15 +275,16 @@ public class ArtifactResource {
     private Payload payload(final String project, final String id, final String page, final String routing,
                             final ArtifactType type, final String extension, final String contentType) throws
             IOException {
-        Path docArtifactDir = docArtifactDir(project, id, routing);
-        if (docArtifactDir == null) {
+        String docId = docId(project, id, routing);
+        if (docId == null) {
             return Payload.notFound();
         }
-        ManifestEntry entry = reader.servableEntry(docArtifactDir, type);
+        ArtifactReader reader = reader(project);
+        ManifestEntry entry = reader.servableEntry(docId, type);
         if (entry == null) {
             return Payload.notFound();
         }
-        byte[] bytes = reader.page(docArtifactDir, type, entry, parsePageNumber(page), extension);
+        byte[] bytes = reader.page(docId, type, entry, parsePageNumber(page), extension);
         if (bytes == null) {
             return Payload.notFound();
         }
@@ -287,11 +296,11 @@ public class ArtifactResource {
     // Same (project, id, routing) shape as manifest() and payload(), so all three routes read alike.
     private Payload search(final String project, final String id, final String routing, final String query) throws
             IOException {
-        Path docArtifactDir = docArtifactDir(project, id, routing);
-        if (docArtifactDir == null) {
+        String docId = docId(project, id, routing);
+        if (docId == null) {
             return Payload.notFound();
         }
-        StructureSearch.Hits hits = new StructureSearch(reader, docArtifactDir, MARKDOWN).search(query);
+        StructureSearch.Hits hits = new StructureSearch(reader(project), docId, MARKDOWN).search(query);
         return hits == null ? Payload.notFound() : PayloadFormatter.json(hits);
     }
 

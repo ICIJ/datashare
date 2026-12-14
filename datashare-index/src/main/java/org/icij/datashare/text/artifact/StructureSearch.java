@@ -4,7 +4,6 @@ import org.icij.datashare.text.ContentOccurrences;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,19 +41,19 @@ public class StructureSearch {
      */
     private static final int MAX_SCANNED_PAGES = 100_000;
     private final ArtifactReader reader;
-    private final Path docArtifactDir;
+    private final String docId;
     private final String extension;
     private final Duration scanBudget;
 
-    public StructureSearch(ArtifactReader reader, Path docArtifactDir, String extension) {
-        this(reader, docArtifactDir, extension, SCAN_BUDGET);
+    public StructureSearch(ArtifactReader reader, String docId, String extension) {
+        this(reader, docId, extension, SCAN_BUDGET);
     }
 
     // Package-private: the budget is fixed in production, and no test can wait ten seconds to prove
     // the loop consults it at all.
-    StructureSearch(ArtifactReader reader, Path docArtifactDir, String extension, Duration scanBudget) {
+    StructureSearch(ArtifactReader reader, String docId, String extension, Duration scanBudget) {
         this.reader = reader;
-        this.docArtifactDir = docArtifactDir;
+        this.docId = docId;
         this.extension = extension;
         this.scanBudget = scanBudget;
     }
@@ -63,8 +62,8 @@ public class StructureSearch {
      *  document has nothing servable to search. Callers map null to 404 the way they map the
      *  reader's own nulls, so "not found" keeps one definition across the artifact routes. */
     public Hits search(String query) throws IOException {
-        ManifestEntry entry = reader.servableEntry(docArtifactDir, TYPE);
-        Integer total = entry == null ? null : reader.servableTotal(docArtifactDir, TYPE, entry);
+        ManifestEntry entry = reader.servableEntry(docId, TYPE);
+        Integer total = entry == null ? null : reader.servableTotal(docId, TYPE, entry);
         if (total == null) {
             return null;
         }
@@ -110,13 +109,13 @@ public class StructureSearch {
     private void reportIncompleteScan(int scanned, int reached, int last, int total) {
         if (reached < last) {
             LOGGER.warn("stopped searching '{}' in {} after {} of {} page(s): the {}s scan budget ran out",
-                        TYPE.token(), docArtifactDir, reached, total, scanBudget.toSeconds());
+                        TYPE.token(), docId, reached, total, scanBudget.toSeconds());
         } else if (last < total) {
             LOGGER.warn("searched the first {} of the {} page(s) the '{}' manifest advertises in {}: one " +
-                        "scan walks at most {} page(s)", last, total, TYPE.token(), docArtifactDir, MAX_SCANNED_PAGES);
+                        "scan walks at most {} page(s)", last, total, TYPE.token(), docId, MAX_SCANNED_PAGES);
         } else if (scanned < total) {
             LOGGER.warn("searched {} of the {} page(s) the '{}' manifest advertises in {}: the rest are " +
-                        "missing or unreadable", scanned, total, TYPE.token(), docArtifactDir);
+                        "missing or unreadable", scanned, total, TYPE.token(), docId);
         }
     }
 
@@ -126,9 +125,9 @@ public class StructureSearch {
     private Integer countPage(ManifestEntry entry, int page, String query) {
         byte[] payload;
         try {
-            payload = reader.page(docArtifactDir, TYPE, entry, page, extension);
+            payload = reader.page(docId, TYPE, entry, page, extension);
         } catch (IOException unreadable) {
-            LOGGER.debug("page {} of '{}' in {} could not be read", page, TYPE.token(), docArtifactDir, unreadable);
+            LOGGER.debug("page {} of '{}' in {} could not be read", page, TYPE.token(), docId, unreadable);
             return null;
         }
         return payload == null ? null : ContentOccurrences.count(new String(payload, UTF_8), query);

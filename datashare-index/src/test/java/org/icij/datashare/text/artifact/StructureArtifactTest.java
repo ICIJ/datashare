@@ -289,15 +289,20 @@ public class StructureArtifactTest {
     // The two cases below go through the real producer loop, which owns the manifest write and
     // skip-if-current. ArtifactProducer and FilesystemManifestRepository are in this package.
 
+    // The directory the repository derives from (project root, document id), which the producer tests share.
+    private Path docDir() {
+        return ArtifactPath.dir(dir.getRoot().toPath(), doc.getId());
+    }
+
     @Test
     public void test_manifest_written_by_the_real_producer_loop_matches_the_convention() throws Exception {
-        boolean produced = new ArtifactProducer(new FilesystemManifestRepository(), () -> false, null)
-                .run(List.of(new StructureArtifact(true, OcrStrategy.NO_OCR)), contextFor(HTML), false);
+        boolean produced = new ArtifactProducer(new FilesystemManifestRepository(dir.getRoot().toPath()), () -> false, null)
+                .run(List.of(new StructureArtifact(true, OcrStrategy.NO_OCR)), contextFor(HTML, docDir()), false);
 
         assertThat(produced).isTrue();
         // The repository pretty-prints the manifest, so assert on the parsed tree rather than raw bytes.
         JsonNode structure = JsonObjectMapper.getMapper()
-                .readTree(Files.readString(dir.getRoot().toPath().resolve(ArtifactPath.MANIFEST_FILE)))
+                .readTree(Files.readString(docDir().resolve(ArtifactPath.MANIFEST_FILE)))
                 .get("structure");
         assertThat(structure.get("status").asText()).isEqualTo("complete");
         assertThat(structure.get("pages").get("total").asInt()).isEqualTo(1);
@@ -307,28 +312,28 @@ public class StructureArtifactTest {
 
     @Test
     public void test_second_producer_run_skips_a_document_whose_payload_is_still_there() throws Exception {
-        ArtifactProducer producer = new ArtifactProducer(new FilesystemManifestRepository(), () -> false, null);
-        producer.run(List.of(new StructureArtifact(true, OcrStrategy.NO_OCR)), contextFor(HTML), false);
+        ArtifactProducer producer = new ArtifactProducer(new FilesystemManifestRepository(dir.getRoot().toPath()), () -> false, null);
+        producer.run(List.of(new StructureArtifact(true, OcrStrategy.NO_OCR)), contextFor(HTML, docDir()), false);
         // Overwrite rather than delete: a deleted page is now a repair trigger, not proof of a skip.
-        Files.writeString(page(1, "md"), "sentinel");
+        Files.writeString(ArtifactPath.payloadPage(docDir(), ArtifactType.STRUCTURE, 1, "md"), "sentinel");
 
-        producer.run(List.of(new StructureArtifact(true, OcrStrategy.NO_OCR)), contextFor(HTML), false);
+        producer.run(List.of(new StructureArtifact(true, OcrStrategy.NO_OCR)), contextFor(HTML, docDir()), false);
 
-        assertThat(Files.readString(page(1, "md"))).isEqualTo("sentinel");
+        assertThat(Files.readString(ArtifactPath.payloadPage(docDir(), ArtifactType.STRUCTURE, 1, "md"))).isEqualTo("sentinel");
     }
 
     @Test
     public void test_a_re_run_repairs_pages_stranded_in_a_holding_pen() throws Exception {
-        ArtifactProducer producer = new ArtifactProducer(new FilesystemManifestRepository(), () -> false, null);
-        producer.run(List.of(new StructureArtifact(true, OcrStrategy.NO_OCR)), contextFor(HTML), false);
+        ArtifactProducer producer = new ArtifactProducer(new FilesystemManifestRepository(dir.getRoot().toPath()), () -> false, null);
+        producer.run(List.of(new StructureArtifact(true, OcrStrategy.NO_OCR)), contextFor(HTML, docDir()), false);
         // What a failed AtomicDirectorySwap.restore leaves behind: the only copy of the pages in a holding
         // pen while the target is gone, until now recoverable only by hand (#2300).
-        Path pen = dir.getRoot().toPath().resolve(".structure-" + UUID.randomUUID() + ".replaced");
-        Files.move(ArtifactPath.payloadDir(dir.getRoot().toPath(), ArtifactType.STRUCTURE), pen);
+        Path pen = docDir().resolve(".structure-" + UUID.randomUUID() + ".replaced");
+        Files.move(ArtifactPath.payloadDir(docDir(), ArtifactType.STRUCTURE), pen);
 
-        producer.run(List.of(new StructureArtifact(true, OcrStrategy.NO_OCR)), contextFor(HTML), false);
+        producer.run(List.of(new StructureArtifact(true, OcrStrategy.NO_OCR)), contextFor(HTML, docDir()), false);
 
-        assertThat(Files.readString(page(1, "md"))).contains("# Title");
+        assertThat(Files.readString(ArtifactPath.payloadPage(docDir(), ArtifactType.STRUCTURE, 1, "md"))).contains("# Title");
         // reclaimHoldingPens swept the stale pen on the way through, so the repair costs no extra copy.
         assertThat(Files.exists(pen)).isFalse();
     }

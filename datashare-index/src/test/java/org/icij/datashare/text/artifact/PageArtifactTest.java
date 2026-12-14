@@ -169,7 +169,7 @@ public class PageArtifactTest {
     private ArtifactContext rootContext(Path source, String contentType) {
         Document doc = createDoc("6abb96950946b62bb993307c8945c0c096982783bab7fa24901522426840ca3e")
                 .with(source).ofContentType(contentType).build();
-        return new ArtifactContext(project, doc, dir.getRoot().toPath().resolve("docdir"), mock(SourceExtractor.class));
+        return new ArtifactContext(project, doc, ArtifactPath.dir(dir.getRoot().toPath(), doc.getId()), mock(SourceExtractor.class));
     }
 
     private Path contentTxt(ArtifactContext context) {
@@ -261,7 +261,7 @@ public class PageArtifactTest {
         Document doc = createDoc("1a2b96950946b62bb993307c8945c0c096982783bab7fa24901522426840ca3e")
                 .with(Path.of("/absent/root.eml")).ofContentType("application/pdf")
                 .withExtractionLevel((short) 2).build();
-        return new ArtifactContext(project, doc, dir.getRoot().toPath().resolve("docdir"), sources);
+        return new ArtifactContext(project, doc, ArtifactPath.dir(dir.getRoot().toPath(), doc.getId()), sources);
     }
 
     @Test
@@ -275,7 +275,7 @@ public class PageArtifactTest {
                 .with(twoPagePdf()).ofContentType("application/pdf")
                 .withExtractionLevel((short) 0).withRootId("another-id").build();
         ArtifactContext context = new ArtifactContext(project, doc,
-                dir.getRoot().toPath().resolve("docdir"), sources);
+                ArtifactPath.dir(dir.getRoot().toPath(), doc.getId()), sources);
         when(sources.getSource(project, doc)).thenThrow(new java.io.FileNotFoundException("no raw payload"));
 
         try {
@@ -502,7 +502,7 @@ public class PageArtifactTest {
     public void test_a_document_reindexed_with_ocr_is_paginated_again() throws Exception {
         Path pdf = twoPagePdf();
         ArtifactContext context = rootContext(pdf);
-        ArtifactProducer producer = new ArtifactProducer(new FilesystemManifestRepository(), () -> false, null);
+        ArtifactProducer producer = new ArtifactProducer(new FilesystemManifestRepository(dir.getRoot().toPath()), () -> false, null);
         producer.run(List.of(new PageArtifact(true, Options.from(Map.of()))), context, false);
         Files.delete(contentTxt(context)); // regenerated only if the second run does not skip
         Document reindexedWithOcr = createDoc(context.document().getId()).with(pdf).ofContentType("application/pdf")
@@ -605,7 +605,7 @@ public class PageArtifactTest {
     @Test
     public void test_the_written_manifest_matches_the_convention_shape() throws Exception {
         ArtifactContext context = rootContext(twoPagePdf());
-        ArtifactProducer producer = new ArtifactProducer(new FilesystemManifestRepository(), () -> false, null);
+        ArtifactProducer producer = new ArtifactProducer(new FilesystemManifestRepository(dir.getRoot().toPath()), () -> false, null);
 
         assertThat(producer.run(List.of(new PageArtifact(true, Options.from(Map.of()))), context, false)).isTrue();
 
@@ -629,7 +629,7 @@ public class PageArtifactTest {
     @Test
     public void test_a_second_run_skips_a_document_already_produced_with_the_same_task_input() throws Exception {
         ArtifactContext context = rootContext(twoPagePdf());
-        ArtifactProducer producer = new ArtifactProducer(new FilesystemManifestRepository(), () -> false, null);
+        ArtifactProducer producer = new ArtifactProducer(new FilesystemManifestRepository(dir.getRoot().toPath()), () -> false, null);
         producer.run(List.of(new PageArtifact(true, Options.from(Map.of()))), context, false);
         // Overwritten, not deleted: skip-if-current re-produces a payload that left the disk
         // (ArtifactPayload#isMissing), so an absent content.txt would prove nothing about the skip.
@@ -643,7 +643,7 @@ public class PageArtifactTest {
     @Test
     public void test_a_second_run_produces_again_when_the_page_payload_left_the_disk() throws Exception {
         ArtifactContext context = rootContext(twoPagePdf());
-        ArtifactProducer producer = new ArtifactProducer(new FilesystemManifestRepository(), () -> false, null);
+        ArtifactProducer producer = new ArtifactProducer(new FilesystemManifestRepository(dir.getRoot().toPath()), () -> false, null);
         producer.run(List.of(new PageArtifact(true, Options.from(Map.of()))), context, false);
         Files.delete(contentTxt(context));
 

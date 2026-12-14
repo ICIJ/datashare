@@ -46,11 +46,11 @@ public class ManifestRecorder {
             return;
         }
         if (!force) {
-            ManifestEntry existing = repository.get(docArtifactDir, ArtifactType.RAW.token());
+            ManifestEntry existing = repository.get(document.getId(), ArtifactType.RAW.token());
             if (existing != null && existing.isCurrentFor(raw.taskInput())) {
                 return;
             }
         }
-        repository.put(docArtifactDir, ArtifactType.RAW.token(), entry.withTerminalStatus().withTaskId(taskId));
+        repository.put(document.getId(), ArtifactType.RAW.token(), entry.withTerminalStatus().withTaskId(taskId));
     }
 }
