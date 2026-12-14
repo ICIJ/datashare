@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import static org.fest.assertions.Assertions.assertThat;
 import static org.icij.datashare.tabular.StatementBuilder.Skip.CELL_MISSING;
@@ -1265,6 +1266,30 @@ public class StatementBuilderTest {
 
         builder.requireEveryColumnSeen();
         assertThat(builder.skipped().get(CELL_MISSING)).isEqualTo(1L);
+    }
+
+    @Test
+    public void test_a_mapped_column_holding_objects_refuses_the_run_naming_it() {
+        StatementBuilder builder = new StatementBuilder(mapping(Map.of(
+                "ownership", filtered("Ownership", "id", Map.of("schema", "Ownership"),
+                                      Map.of("owner", column("properties.owner"),
+                                              "asset", column("properties.asset"))))), "");
+        Row nested = new Row(7L, Map.of("id", List.of("o1"), "schema", List.of("Ownership")),
+                             Set.of("properties.owner"));
+
+        InvalidExtractionMapping thrown = assertThrows(InvalidExtractionMapping.class, () -> builder.statements(nested));
+
+        assertThat(thrown.violations.toString()).contains("column properties.owner holds objects, not values");
+    }
+
+    @Test
+    public void test_a_column_holding_objects_that_no_matched_alias_maps_is_ignored() {
+        StatementBuilder builder = new StatementBuilder(mapping(Map.of(
+                "person", filtered("Person", "id", Map.of("schema", "Person"), Map.of("name", column("name"))))), "");
+        Row nested = new Row(7L, Map.of("id", List.of("p1"), "schema", List.of("Person"), "name", List.of("Jane")),
+                             Set.of("properties.owner"));
+
+        assertThat(builder.statements(nested)).isNotEmpty();
     }
 
     @Test

@@ -49,6 +49,7 @@ public class StatementBuilder {
     private final Set<String> required = new TreeSet<>();
     private final Map<String, Set<String>> identifyingOnceMatched = new HashMap<>();
     private final Map<String, Set<String>> unreported = new HashMap<>();
+    private final Map<String, Set<String>> mapped = new HashMap<>();
     private final List<String> aliases;
     private final boolean identifiesVerbatim;
     private final int idPrefixLength;
@@ -132,6 +133,7 @@ public class StatementBuilder {
             }
         });
         unreported.put(alias, new HashSet<>(own));
+        mapped.put(alias, Set.copyOf(own));
         columns.addAll(own);
         if (entity.filters().isEmpty()) {
             required.addAll(own);
@@ -160,6 +162,15 @@ public class StatementBuilder {
         List<String> missing = pending.stream().filter(column -> !carried.contains(column)).toList();
         pending.removeAll(missing);
         missing.stream().filter(absent::add).forEach(column -> count(Skip.CELL_MISSING, column, row.number()));
+    }
+
+    private void refuseUnreadable(String alias, Row row) {
+        List<String> objects = mapped.get(alias).stream().filter(row.unreadable()::contains).toList();
+        if (!objects.isEmpty()) {
+            List<String> violations =
+                    objects.stream().map(column -> "column " + column + " holds objects, not values").toList();
+            throw new InvalidExtractionMapping(mapping.id(), violations);
+        }
     }
 
     /** The mapping typo this guard exists for, caught before a row is read when the source declares
@@ -248,6 +259,7 @@ public class StatementBuilder {
         }
         unmatched.remove(alias);
         countMissing(alias, row);
+        refuseUnreadable(alias, row);
         if (entity.idColumn() != null) {
             String given = single(cells.get(entity.idColumn()));
             if (given == null || tooLongForIndex(given)) {

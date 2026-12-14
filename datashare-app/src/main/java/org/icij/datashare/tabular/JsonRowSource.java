@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.Spliterator;
 import java.util.Spliterators;
+import java.util.TreeSet;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import static org.apache.commons.io.IOUtils.closeQuietly;
@@ -115,8 +116,9 @@ public class JsonRowSource implements RowSource {
                             "row " + number + " is not a json object but a " + record.getNodeType());
                 }
                 Map<String, List<String>> values = new LinkedHashMap<>();
-                flatten("", record, values);
-                return new Row(number, Collections.unmodifiableMap(values));
+                Set<String> unreadable = new TreeSet<>();
+                flatten("", record, values, unreadable);
+                return new Row(number, Collections.unmodifiableMap(values), Collections.unmodifiableSet(unreadable));
             }
         };
         Spliterator<Row> ordered = Spliterators.spliteratorUnknownSize(rows, Spliterator.ORDERED | Spliterator.NONNULL);
@@ -126,19 +128,22 @@ public class JsonRowSource implements RowSource {
 
     // An array's members are the column's values: that is what the ftm dumps this reader exists for
     // put in every property. An array holding an object or an array has no column name for its
-    // members, so its column is left out of the row: a nested-format dump puts such arrays in fields
-    // a mapping never reads, and a mapping that does read one sees a missing column.
+    // members, so its column is left out of the row and named in unreadable instead: a nested-format
+    // dump puts such arrays in fields a mapping never reads, and the builder refuses a mapping that does.
     // A null member is no value at all rather than a blank one, so it does not make a column of one
     // value read as a column of two, which is the difference between an id and no id.
-    private static void flatten(String prefix, JsonNode node, Map<String, List<String>> values) {
+    private static void flatten(String prefix, JsonNode node, Map<String, List<String>> values,
+                                Set<String> unreadable) {
         node.properties().forEach(field -> {
             String column = prefix.isEmpty() ? field.getKey() : prefix + "." + field.getKey();
             JsonNode value = field.getValue();
             if (value.isObject()) {
-                flatten(column, value, values);
+                flatten(column, value, values, unreadable);
             } else if (!value.isArray()) {
                 values.put(column, List.of(value.isNull() ? "" : value.asText()));
-            } else if (!holdsContainers(value)) {
+            } else if (holdsContainers(value)) {
+                unreadable.add(column);
+            } else {
                 values.put(column, members(value));
             }
         });

@@ -17,8 +17,16 @@ import java.util.Set;
  * <p>A column holds a list rather than a string because a json record's property may be an array. A
  * tabular cell holds one value and so a one-element list; nothing downstream has to tell the two
  * apart.
+ *
+ * <p>{@code unreadable} names the columns a reader left out of {@code values} because they held
+ * objects, which no cell can carry: a mapping reading one must be refused rather than see a missing
+ * column.
  */
-public record Row(long number, Map<String, List<String>> values) {
+public record Row(long number, Map<String, List<String>> values, Set<String> unreadable) {
+    public Row(long number, Map<String, List<String>> values) {
+        this(number, values, Set.of());
+    }
+
     /** The whitespace rule headers and cells share: the space a spreadsheet writes as U+00A0 reads
      *  as a space, a zero-width formatting character or stray BOM is removed (it is not whitespace to strip(),
      *  yet it would silently split one key value into two entity ids), and surrounding whitespace
