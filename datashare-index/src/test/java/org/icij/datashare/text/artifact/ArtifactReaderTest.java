@@ -1,20 +1,18 @@
 package org.icij.datashare.text.artifact;
 
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
-import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
-
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
 import static org.fest.assertions.Assertions.assertThat;
+import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
 import static org.junit.Assume.assumeTrue;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 public class ArtifactReaderTest {
     @Rule public TemporaryFolder dir = new TemporaryFolder();
@@ -66,13 +64,11 @@ public class ArtifactReaderTest {
 
     @Test
     public void test_servable_entry_is_null_for_another_type() throws Exception {
-        Path node = withFilesystemPages(1, "page one");
         assertThat(reader.servableEntry(DOC, ArtifactType.STRUCTURE)).isNull();
     }
 
     @Test
     public void test_servable_entry_is_null_when_empty_status() throws Exception {
-        Path node = node();
         manifests.put(DOC, ArtifactType.PAGE.token(), ManifestEntry.empty(Map.of()));
         assertThat(reader.servableEntry(DOC, ArtifactType.PAGE)).isNull();
     }
