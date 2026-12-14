@@ -11,6 +11,7 @@ import org.icij.datashare.asynctasks.TaskGroupType;
 import org.icij.datashare.asynctasks.temporal.ActivityOpts;
 import org.icij.datashare.asynctasks.temporal.TemporalSingleActivityWorkflow;
 import org.icij.datashare.model.EntitiesIndexRebuilder;
+import org.icij.datashare.model.EntityTypeClash;
 import org.icij.datashare.model.Statement;
 import org.icij.datashare.model.StatementRepository;
 import org.icij.datashare.tabular.ExtractionMapping;
@@ -29,6 +30,7 @@ import org.icij.task.DefaultTask;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.io.IOException;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -134,12 +136,20 @@ public class StructuredEntityExtractionTask extends DefaultTask<StructuredEntity
         // source with no data row never runs it: without this a cancelled run would drop and refill
         // the project's whole entities index and then report itself done.
         throwIfCancelled();
-        int indexed = rebuild();
+        int indexed = 0;
+        List<String> clashing = List.of();
+        try {
+            indexed = rebuild();
+        } catch (EntityTypeClash clash) {
+            clashing = clash.entityIds;
+            logger.warn("mapping '{}' wrote its statements but the entities index of {} was not rebuilt: {}", mappingId,
+                        projectId, clash.getMessage());
+        }
         throwIfCancelled();
         updateCallback.apply(1.0);
         StructuredEntityExtractionResult result =
                 new StructuredEntityExtractionResult(read.get(), replaced.retracted(), replaced.written(), indexed,
-                                                     builder.skipped());
+                                                     builder.skipped(), clashing);
         logger.info("mapping '{}' read {} rows, retracted {}, wrote {}, left {} entities in the project index, " +
                     "skipped {}", mappingId, result.rows(), result.retracted(), result.written(), result.indexed(),
                     result.skipped());
