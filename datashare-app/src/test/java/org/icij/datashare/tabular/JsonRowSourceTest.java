@@ -113,6 +113,13 @@ public class JsonRowSourceTest {
     }
 
     @Test
+    public void test_a_column_left_out_for_holding_containers_is_named_on_the_row() throws Exception {
+        Row row = read("[{\"id\":1,\"properties\":{\"owner\":[{\"id\":\"p1\"}],\"asset\":[[1,2]],\"name\":[\"ACME\"]}}]").get(0);
+
+        assertThat(row.unreadable()).containsOnly("properties.owner", "properties.asset");
+    }
+
+    @Test
     public void test_null_becomes_the_empty_string() throws Exception {
         List<Row> rows = read("[{\"id\":1,\"name\":null}]");
 
