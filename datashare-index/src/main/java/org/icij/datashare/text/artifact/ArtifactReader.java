@@ -2,6 +2,7 @@ package org.icij.datashare.text.artifact;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
+import static org.icij.datashare.text.indexing.elasticsearch.ArtifactPath.dir;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.io.IOException;
@@ -35,7 +36,8 @@ public class ArtifactReader {
         try {
             entry = manifests.get(docId, type.token());
         } catch (JsonProcessingException malformed) {
-            LOGGER.warn("ignoring unreadable manifest for '{}' in {}", type.token(), ArtifactPath.dir(projectRoot, docId), malformed);
+            LOGGER.warn("ignoring unreadable manifest for '{}' in {}", type.token(), dir(projectRoot, docId),
+                        malformed);
             return null;
         }
         return entry != null && entry.isComplete() ? entry : null;
@@ -57,14 +59,14 @@ public class ArtifactReader {
             return pages.total();
         }
         LOGGER.warn("complete '{}' entry in {} advertises no usable page count: its pages block is " +
-                    "absent, renamed, or carries a total below 1", type.token(), docId);
+                    "absent, renamed, or carries a total below 1", type.token(), dir(projectRoot, docId));
         return null;
     }
 
     /** One page's bytes, or null when the page is out of range or its payload is missing. */
     public byte[] page(String docId, ArtifactType type, ManifestEntry entry, int page, String extension) throws
             IOException {
-        Path docArtifactDir = ArtifactPath.dir(projectRoot, docId);
+        Path docArtifactDir = dir(projectRoot, docId);
         Integer total = servableTotal(docId, type, entry);
         if (total == null || page < 1 || page > total) {
             return null;
@@ -98,7 +100,7 @@ public class ArtifactReader {
     /** Which extensions are actually on disk, in the candidate order given. Probes per scheme,
      *  because the two schemes keep an extension in different files. */
     public List<String> formats(String docId, ArtifactType type, ManifestEntry entry, Collection<String> candidates) {
-        Path docArtifactDir = ArtifactPath.dir(projectRoot, docId);
+        Path docArtifactDir = dir(projectRoot, docId);
         boolean byteRanges = byteRanges(entry) != null;
         return candidates.stream().filter(extension -> Files.isReadable(
                 byteRanges ? ArtifactPath.payloadContent(docArtifactDir, type, extension) :
