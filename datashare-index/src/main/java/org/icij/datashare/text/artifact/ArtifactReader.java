@@ -35,7 +35,7 @@ public class ArtifactReader {
         try {
             entry = manifests.get(docId, type.token());
         } catch (JsonProcessingException malformed) {
-            LOGGER.warn("ignoring unreadable manifest for '{}' in {}", type.token(), docId, malformed);
+            LOGGER.warn("ignoring unreadable manifest for '{}' in {}", type.token(), ArtifactPath.dir(projectRoot, docId), malformed);
             return null;
         }
         return entry != null && entry.isComplete() ? entry : null;
