@@ -292,6 +292,25 @@ public class StructuredEntityExtractionTaskTest {
     }
 
     @Test
+    public void test_an_id_clashing_with_another_document_is_reported_and_the_run_still_ends() throws Exception {
+        source("companies.csv", "text/csv", "id,name\n1,ACME\n");
+        stored(mapping("m1"));
+        InMemoryStatementRepository clashing = new InMemoryStatementRepository() {
+            @Override
+            public List<String> typeClashes(String projectId) {
+                return List.of("p1");
+            }
+        };
+
+        StructuredEntityExtractionResult result = task("m1", clashing).call();
+
+        assertThat(result.written()).isEqualTo(1);
+        assertThat(result.indexed()).isEqualTo(0);
+        assertThat(result.clashing()).containsOnly("p1");
+        assertThat(clashing.stored).hasSize(1);
+    }
+
+    @Test
     public void test_a_cancel_failing_the_rebuild_on_an_io_error_is_raised_as_a_cancel() throws Exception {
         source("companies.csv", "text/csv", "id,name\n1,ACME\n");
         stored(mapping("m1"));
