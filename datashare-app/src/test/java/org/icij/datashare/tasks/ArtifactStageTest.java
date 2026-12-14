@@ -94,7 +94,7 @@ public class ArtifactStageTest {
         assertThat(result.updated()).isEqualTo(1);
         Path docArtifactDir = artifactDir("6a/bb/" + EMBEDDED_PDF_SHA256);
         assertThat(docArtifactDir.resolve("raw").toFile()).isFile();
-        ManifestEntry structure = new FilesystemManifestRepository().get(docArtifactDir, "structure");
+        ManifestEntry structure = manifests().get(EMBEDDED_PDF_SHA256, "structure");
         assertThat(structure.status()).isEqualTo(ManifestEntryStatus.COMPLETE);
         assertThat(structure.pages().total()).isEqualTo(2);
         assertThat(docArtifactDir.resolve("structure").resolve("page-2.md").toFile()).isFile();
@@ -106,7 +106,7 @@ public class ArtifactStageTest {
 
         run(List.of(EMBEDDED_PDF_SHA256 + "|" + EMBEDDED_DOC_SHA256), Map.of("artifacts", "true", "taskId", "myTaskId"));
 
-        assertThat(new FilesystemManifestRepository().get(artifactDir("6a/bb/" + EMBEDDED_PDF_SHA256), "structure").taskId())
+        assertThat(manifests().get(EMBEDDED_PDF_SHA256, "structure").taskId())
                 .isEqualTo("myTaskId");
     }
 
@@ -143,6 +143,10 @@ public class ArtifactStageTest {
                 "artifactDir", tempFolder.getRoot().toString(), "defaultProject", "prj"));
         options.putAll(extraOptions);
         return new ArtifactStage(indexer).process(docRefs, createCtx(options));
+    }
+
+    private FilesystemManifestRepository manifests() {
+        return new FilesystemManifestRepository(tempFolder.getRoot().toPath().resolve("prj"));
     }
 
     private Path artifactDir(String relativePath) {

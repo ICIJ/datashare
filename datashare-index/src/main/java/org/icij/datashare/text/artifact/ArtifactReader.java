@@ -17,9 +17,12 @@ import java.util.List;
 public class ArtifactReader {
     private static final Logger LOGGER = LoggerFactory.getLogger(ArtifactReader.class);
     private final ManifestRepository manifests;
+    private final Path projectRoot;
 
-    public ArtifactReader(ManifestRepository manifests) {
+    /** Bound to one project: {@code manifests} must be the repository of that same {@code projectRoot}. */
+    public ArtifactReader(ManifestRepository manifests, Path projectRoot) {
         this.manifests = manifests;
+        this.projectRoot = projectRoot;
     }
 
     /** The type's entry when it exists and is servable, else null. Callers map null to 404 and
@@ -27,12 +30,12 @@ public class ArtifactReader {
      *  (bad syntax, or an unrecognised status) is not servable either: manifest.json is written by
      *  other producers, including datashare-python, so this is the boundary where a malformed one
      *  reads as "not found" rather than propagating as a 500 to whoever asks for a serving read. */
-    public ManifestEntry servableEntry(Path docArtifactDir, ArtifactType type) throws IOException {
+    public ManifestEntry servableEntry(String docId, ArtifactType type) throws IOException {
         ManifestEntry entry;
         try {
-            entry = manifests.get(docArtifactDir, type.token());
+            entry = manifests.get(docId, type.token());
         } catch (JsonProcessingException malformed) {
-            LOGGER.warn("ignoring unreadable manifest for '{}' in {}", type.token(), docArtifactDir, malformed);
+            LOGGER.warn("ignoring unreadable manifest for '{}' in {}", type.token(), docId, malformed);
             return null;
         }
         return entry != null && entry.isComplete() ? entry : null;
@@ -48,20 +51,21 @@ public class ArtifactReader {
      * Warned rather than silent: such a manifest is otherwise indistinguishable from a document that
      * has no artifact of this type at all, and the strict-store contract says it is not found.
      */
-    public Integer servableTotal(Path docArtifactDir, ArtifactType type, ManifestEntry entry) {
+    public Integer servableTotal(String docId, ArtifactType type, ManifestEntry entry) {
         Pages pages = entry.pages();
         if (pages != null && pages.total() > 0) {
             return pages.total();
         }
         LOGGER.warn("complete '{}' entry in {} advertises no usable page count: its pages block is " +
-                    "absent, renamed, or carries a total below 1", type.token(), docArtifactDir);
+                    "absent, renamed, or carries a total below 1", type.token(), docId);
         return null;
     }
 
     /** One page's bytes, or null when the page is out of range or its payload is missing. */
-    public byte[] page(Path docArtifactDir, ArtifactType type, ManifestEntry entry, int page, String extension) throws
+    public byte[] page(String docId, ArtifactType type, ManifestEntry entry, int page, String extension) throws
             IOException {
-        Integer total = servableTotal(docArtifactDir, type, entry);
+        Path docArtifactDir = ArtifactPath.dir(projectRoot, docId);
+        Integer total = servableTotal(docId, type, entry);
         if (total == null || page < 1 || page > total) {
             return null;
         }
@@ -93,8 +97,8 @@ public class ArtifactReader {
 
     /** Which extensions are actually on disk, in the candidate order given. Probes per scheme,
      *  because the two schemes keep an extension in different files. */
-    public List<String> formats(Path docArtifactDir, ArtifactType type, ManifestEntry entry,
-                                Collection<String> candidates) {
+    public List<String> formats(String docId, ArtifactType type, ManifestEntry entry, Collection<String> candidates) {
+        Path docArtifactDir = ArtifactPath.dir(projectRoot, docId);
         boolean byteRanges = byteRanges(entry) != null;
         return candidates.stream().filter(extension -> Files.isReadable(
                 byteRanges ? ArtifactPath.payloadContent(docArtifactDir, type, extension) :

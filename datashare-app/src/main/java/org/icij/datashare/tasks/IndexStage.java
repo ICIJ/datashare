@@ -177,7 +177,7 @@ public class IndexStage implements StageProcessor<Path, String> {
             if (rawSelected || artifactStageRuns) {
                 extractor.setEmbedOutputPath(projectRoot);
             }
-            return new ManifestRecorder(new FilesystemManifestRepository(), projectRoot, selected,
+            return new ManifestRecorder(new FilesystemManifestRepository(projectRoot), projectRoot, selected,
                                         artifactOptions.force(), taskId);
         }).orElse(null);
     }
