@@ -1283,6 +1283,21 @@ public class StatementBuilderTest {
     }
 
     @Test
+    public void test_a_mapped_column_reaching_into_objects_refuses_the_run_naming_it() {
+        StatementBuilder builder = new StatementBuilder(mapping(Map.of(
+                "ownership", filtered("Ownership", "id", Map.of("schema", "Ownership"),
+                                      Map.of("owner", column("properties.owner.id"),
+                                              "asset", column("properties.asset"))))), "");
+        Row nested = new Row(7L, Map.of("id", List.of("o1"), "schema", List.of("Ownership"),
+                                        "properties.asset", List.of("c1")),
+                             Set.of("properties.owner"));
+
+        InvalidExtractionMapping thrown = assertThrows(InvalidExtractionMapping.class, () -> builder.statements(nested));
+
+        assertThat(thrown.violations.toString()).contains("column properties.owner.id holds objects, not values");
+    }
+
+    @Test
     public void test_a_column_holding_objects_that_no_matched_alias_maps_is_ignored() {
         StatementBuilder builder = new StatementBuilder(mapping(Map.of(
                 "person", filtered("Person", "id", Map.of("schema", "Person"), Map.of("name", column("name"))))), "");

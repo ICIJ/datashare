@@ -165,12 +165,17 @@ public class StatementBuilder {
     }
 
     private void refuseUnreadable(String alias, Row row) {
-        List<String> objects = mapped.get(alias).stream().filter(row.unreadable()::contains).toList();
+        Set<String> unreadable = row.unreadable();
+        List<String> objects = mapped.get(alias).stream().filter(column -> isUnder(column, unreadable)).toList();
         if (!objects.isEmpty()) {
             List<String> violations =
                     objects.stream().map(column -> "column " + column + " holds objects, not values").toList();
             throw new InvalidExtractionMapping(mapping.id(), violations);
         }
+    }
+
+    private static boolean isUnder(String column, Set<String> unreadable) {
+        return unreadable.stream().anyMatch(left -> column.equals(left) || column.startsWith(left + "."));
     }
 
     /** The mapping typo this guard exists for, caught before a row is read when the source declares
