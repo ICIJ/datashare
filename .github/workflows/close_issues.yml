@@ -1,7 +1,9 @@
-name: Close inactive issues
+name: Close stale issues
+
 on:
   schedule:
     - cron: "0 0 * * *"
+  workflow_dispatch:
 
 jobs:
   close-issues:
@@ -9,12 +11,14 @@ jobs:
     permissions:
       issues: write
     steps:
-      - uses: actions/stale@v4
+      - uses: actions/stale@v9
         with:
+          debug-only: true
+          # Never mark issues as stale automatically. We add the label by hand
           days-before-issue-stale: -1
-          days-before-issue-close: 20
+          # Close issues 40 days after they were marked stale
+          days-before-issue-close: 40
           stale-issue-label: "stale"
           exempt-issue-labels: "frozen"
-          stale-issue-message: "This issue is stale because it has been open for 40 days with no activity."
-          close-issue-message: "This issue was closed because it has been inactive for 20 days since being marked as stale."
+          close-issue-message: "This issue was closed because it has been inactive for 40 days since being marked as stale."
           repo-token: ${{ secrets.GITHUB_TOKEN }}
