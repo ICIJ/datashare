@@ -150,9 +150,10 @@ public class StructuredEntityExtractionTask extends DefaultTask<StructuredEntity
         StructuredEntityExtractionResult result =
                 new StructuredEntityExtractionResult(read.get(), replaced.retracted(), replaced.written(), indexed,
                                                      builder.skipped(), clashing);
-        logger.info("mapping '{}' read {} rows, retracted {}, wrote {}, left {} entities in the project index, " +
-                    "skipped {}", mappingId, result.rows(), result.retracted(), result.written(), result.indexed(),
-                    result.skipped());
+        String indexOutcome = clashing.isEmpty() ? "left " + result.indexed() + " entities in the project index" :
+                              "index not rebuilt";
+        logger.info("mapping '{}' read {} rows, retracted {}, wrote {}, {}, skipped {}", mappingId, result.rows(),
+                    result.retracted(), result.written(), indexOutcome, result.skipped());
         return result;
     }
 
