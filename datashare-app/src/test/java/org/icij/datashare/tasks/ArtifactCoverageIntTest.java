@@ -1,5 +1,8 @@
 package org.icij.datashare.tasks;
 
+import org.icij.extract.extractor.Extractor;
+import org.icij.datashare.text.artifact.ArtifactLocation;
+import org.icij.datashare.text.artifact.FilesystemManifestRepository;
 import co.elastic.clients.elasticsearch._types.Refresh;
 import org.icij.datashare.PipelineHelper;
 import org.icij.datashare.PropertiesProvider;
@@ -56,9 +59,11 @@ public class ArtifactCoverageIntTest {
 
         // 2. INDEX with a real spewer (same construction as IndexTaskIntTest:59-60)
         ElasticsearchIndexer indexer = new ElasticsearchIndexer(es.client, new PropertiesProvider()).withRefresh(Refresh.True);
-        stageRegistry.register(new ArtifactStage(indexer));
+        stageRegistry.register(new ArtifactStage(indexer, new FilesystemManifestRepository(artifactDir.getRoot().toPath()), ArtifactLocation.of(artifactDir.getRoot().toPath())));
         new IndexTask(indexQueueFactory, stringQueueFactory,
-                new StageRegistry().register(new IndexStage(indexer, text -> Language.ENGLISH)),
+                new StageRegistry().register(new IndexStage(indexer, text -> Language.ENGLISH, Extractor::new, null,
+                        new FilesystemManifestRepository(artifactDir.getRoot().toPath()),
+                        ArtifactLocation.of(artifactDir.getRoot().toPath()))),
                 new UpstreamGate.Factory(taskRepository), new Task<>(IndexTask.class.getName(), User.local(), map), null).call();
 
         // 3. ENQUEUEIDX -> ARTIFACT (queue test:queue:artifact), then the task itself

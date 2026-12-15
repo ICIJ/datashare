@@ -70,26 +70,26 @@ public class ArtifactProducerTest {
 
     private ArtifactContext ctx() {
         Document doc = createDoc(DOC_ID).build();
-        return new ArtifactContext(Project.project("prj"), doc, ArtifactPath.dir(dir.getRoot().toPath(), DOC_ID), null);
+        return new ArtifactContext(Project.project("prj"), doc, ArtifactPath.dir(ArtifactPath.projectRoot(dir.getRoot().toPath(), "prj"), DOC_ID), null);
     }
 
     @Test public void test_produces_and_records_complete_entry() throws Exception {
         CountingArtifact raw = new CountingArtifact("raw", 1);
         producer.run(List.of(raw), ctx(), false);
         assertThat(raw.produced.get()).isEqualTo(1);
-        assertThat(repository.get(DOC_ID, "raw").isComplete()).isTrue();
+        assertThat(repository.get("prj", DOC_ID, "raw").isComplete()).isTrue();
     }
 
     @Test public void test_records_the_producing_task_id() throws Exception {
         producer.run(List.of(new CountingArtifact("raw", 1)), ctx(), false);
-        assertThat(repository.get(DOC_ID, "raw").taskId()).isEqualTo(TASK_ID);
+        assertThat(repository.get("prj", DOC_ID, "raw").taskId()).isEqualTo(TASK_ID);
     }
 
     @Test public void test_records_the_producing_task_id_on_an_empty_entry() throws Exception {
         CountingArtifact raw = new CountingArtifact("raw", 1);
         raw.producesEmpty = true;
         producer.run(List.of(raw), ctx(), false);
-        assertThat(repository.get(DOC_ID, "raw").taskId()).isEqualTo(TASK_ID);
+        assertThat(repository.get("prj", DOC_ID, "raw").taskId()).isEqualTo(TASK_ID);
     }
 
     @Test public void test_skips_when_task_input_matches() throws Exception {
@@ -128,8 +128,8 @@ public class ArtifactProducerTest {
         CountingArtifact bad = new CountingArtifact("raw", 1); bad.fail = true;
         CountingArtifact good = new CountingArtifact("structure", 1);
         boolean allSucceeded = producer.run(List.of(bad, good), ctx(), false);
-        assertThat(repository.get(DOC_ID, "raw")).isNull();
-        assertThat(repository.get(DOC_ID, "structure")).isNotNull();
+        assertThat(repository.get("prj", DOC_ID, "raw")).isNull();
+        assertThat(repository.get("prj", DOC_ID, "structure")).isNotNull();
         assertThat(allSucceeded).isFalse();
     }
 
@@ -137,8 +137,8 @@ public class ArtifactProducerTest {
         CountingArtifact raw = new CountingArtifact("raw", 1); raw.producesEmpty = true;
         boolean first = producer.run(List.of(raw), ctx(), false);
         assertThat(first).isTrue();
-        assertThat(repository.get(DOC_ID, "raw").isTerminal()).isTrue();
-        assertThat(repository.get(DOC_ID, "raw").isComplete()).isFalse();
+        assertThat(repository.get("prj", DOC_ID, "raw").isTerminal()).isTrue();
+        assertThat(repository.get("prj", DOC_ID, "raw").isComplete()).isFalse();
         producer.run(List.of(raw), ctx(), false);
         assertThat(raw.produced.get()).isEqualTo(1); // empty entry counts as done -> not reprocessed
     }
@@ -151,7 +151,7 @@ public class ArtifactProducerTest {
         boolean allSucceeded = producer.run(List.of(structure), ctx(), false);
 
         assertThat(allSucceeded).isTrue();
-        ManifestEntry recorded = repository.get(DOC_ID, "structure");
+        ManifestEntry recorded = repository.get("prj", DOC_ID, "structure");
         assertThat(recorded.isTerminal()).isTrue();
         assertThat(recorded.isComplete()).isFalse();
         assertThat(recorded.isCurrentFor(structure.taskInput())).isTrue();
@@ -173,7 +173,7 @@ public class ArtifactProducerTest {
         boolean allSucceeded = cancelledProducer.run(List.of(structure), ctx(), false);
 
         assertThat(allSucceeded).isTrue();
-        assertThat(repository.get(DOC_ID, "structure")).isNull();
+        assertThat(repository.get("prj", DOC_ID, "structure")).isNull();
         assertThat(Thread.currentThread().isInterrupted()).isTrue();
     }
 
@@ -192,7 +192,7 @@ public class ArtifactProducerTest {
             producer.run(List.of(broken, raw), ctx(), false);
             org.junit.Assert.fail("expected the configuration failure to end the run");
         } catch (ArtifactConfigurationException expected) {
-            assertThat(repository.get(DOC_ID, "structure")).isNull();
+            assertThat(repository.get("prj", DOC_ID, "structure")).isNull();
         }
     }
 

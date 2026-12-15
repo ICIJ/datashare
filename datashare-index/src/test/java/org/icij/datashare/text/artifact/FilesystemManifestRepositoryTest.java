@@ -17,6 +17,7 @@ import static org.fest.assertions.Assertions.assertThat;
 
 public class FilesystemManifestRepositoryTest {
     @Rule public TemporaryFolder dir = new TemporaryFolder();
+    private static final String PROJECT = "project";
     private static final String DOC = "abcdef0123";
     private ManifestRepository repository;
 
@@ -25,7 +26,7 @@ public class FilesystemManifestRepositoryTest {
     }
 
     private Path node() {
-        return ArtifactPath.dir(dir.getRoot().toPath(), DOC);
+        return ArtifactPath.dir(ArtifactPath.projectRoot(dir.getRoot().toPath(), PROJECT), DOC);
     }
 
     private ManifestEntry rawEntry() {
@@ -34,14 +35,14 @@ public class FilesystemManifestRepositoryTest {
 
     @Test
     public void test_get_returns_null_when_no_manifest() throws Exception {
-        assertThat(repository.get(DOC, "raw")).isNull();
+        assertThat(repository.get(PROJECT, DOC, "raw")).isNull();
     }
 
     @Test
     public void test_put_then_get_round_trips() throws Exception {
         Path node = node();
-        repository.put(DOC, "raw", rawEntry());
-        ManifestEntry read = repository.get(DOC, "raw");
+        repository.put(PROJECT, DOC, "raw", rawEntry());
+        ManifestEntry read = repository.get(PROJECT, DOC, "raw");
         assertThat(read.isComplete()).isTrue();
         assertThat(read.contentType()).isEqualTo("application/pdf");
         assertThat(read.taskInput()).isEqualTo(Map.of("type", "raw", "version", 1));
@@ -50,10 +51,10 @@ public class FilesystemManifestRepositoryTest {
     @Test
     public void test_put_two_types_does_not_clobber() throws Exception {
         Path node = node();
-        repository.put(DOC, "raw", rawEntry());
-        repository.put(DOC, "structure", ManifestEntry.paginated(Map.of("type", "structure", "version", 1), 3).withStatus(ManifestEntryStatus.COMPLETE));
-        assertThat(repository.get(DOC, "raw")).isNotNull();
-        assertThat(repository.get(DOC, "structure").pages().total()).isEqualTo(3);
+        repository.put(PROJECT, DOC, "raw", rawEntry());
+        repository.put(PROJECT, DOC, "structure", ManifestEntry.paginated(Map.of("type", "structure", "version", 1), 3).withStatus(ManifestEntryStatus.COMPLETE));
+        assertThat(repository.get(PROJECT, DOC, "raw")).isNotNull();
+        assertThat(repository.get(PROJECT, DOC, "structure").pages().total()).isEqualTo(3);
     }
 
     @Test
@@ -61,20 +62,20 @@ public class FilesystemManifestRepositoryTest {
         Path node = node();
         Files.createDirectories(node);
         CountDownLatch start = new CountDownLatch(1);
-        Runnable a = () -> { try { start.await(); repository.put(DOC, "raw", rawEntry()); } catch (Exception e) { throw new RuntimeException(e); } };
-        Runnable b = () -> { try { start.await(); repository.put(DOC, "structure", ManifestEntry.paginated(Map.of("type", "structure", "version", 1), 9).withStatus(ManifestEntryStatus.COMPLETE)); } catch (Exception e) { throw new RuntimeException(e); } };
+        Runnable a = () -> { try { start.await(); repository.put(PROJECT, DOC, "raw", rawEntry()); } catch (Exception e) { throw new RuntimeException(e); } };
+        Runnable b = () -> { try { start.await(); repository.put(PROJECT, DOC, "structure", ManifestEntry.paginated(Map.of("type", "structure", "version", 1), 9).withStatus(ManifestEntryStatus.COMPLETE)); } catch (Exception e) { throw new RuntimeException(e); } };
         Thread ta = new Thread(a), tb = new Thread(b);
         ta.start(); tb.start();
         start.countDown();
         ta.join(); tb.join();
-        assertThat(repository.get(DOC, "raw")).isNotNull();
-        assertThat(repository.get(DOC, "structure")).isNotNull();
+        assertThat(repository.get(PROJECT, DOC, "raw")).isNotNull();
+        assertThat(repository.get(PROJECT, DOC, "structure")).isNotNull();
     }
 
     @Test
     public void test_manifest_is_valid_json_after_write() throws Exception {
         Path node = node();
-        repository.put(DOC, "raw", rawEntry());
+        repository.put(PROJECT, DOC, "raw", rawEntry());
         Path manifest = node.resolve("manifest.json");
         assertThat(manifest.toFile()).isFile();
         assertThat(new String(Files.readAllBytes(manifest))).startsWith("{");
@@ -90,13 +91,20 @@ public class FilesystemManifestRepositoryTest {
                 + "\"taskInput\":{\"pipeline\":\"docling\"},"
                 + "\"pages\":{\"type\":\"byteRanges\",\"total\":3,\"byteRanges\":[[0,1],[1,2],[2,3]]}}}");
 
-        repository.put(DOC, "raw", rawEntry());
+        repository.put(PROJECT, DOC, "raw", rawEntry());
 
         JsonNode structure = JsonObjectMapper.getMapper()
                 .readTree(Files.readString(node.resolve("manifest.json"))).get("structure");
         assertThat(structure.get("pages").get("type").asText()).isEqualTo("byteRanges");
         assertThat(structure.get("pages").get("byteRanges").size()).isEqualTo(3);
         assertThat(structure.get("taskInput").get("pipeline").asText()).isEqualTo("docling");
-        assertThat(repository.get(DOC, "raw")).isNotNull();
+        assertThat(repository.get(PROJECT, DOC, "raw")).isNotNull();
+    }
+
+    @Test
+    public void test_same_doc_id_in_two_projects_does_not_collide() throws Exception {
+        repository.put("one", DOC, "raw", rawEntry());
+        assertThat(repository.get("one", DOC, "raw")).isNotNull();
+        assertThat(repository.get("two", DOC, "raw")).isNull();
     }
 }

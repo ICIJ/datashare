@@ -28,6 +28,9 @@ import org.icij.extract.queue.DocumentQueue;
 import org.icij.spewer.FieldNames;
 import org.junit.Rule;
 import org.junit.Test;
+import org.icij.datashare.text.artifact.ArtifactLocation;
+import org.icij.datashare.text.artifact.FilesystemManifestRepository;
+import org.icij.extract.extractor.Extractor;
 import org.junit.rules.TemporaryFolder;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -403,7 +406,8 @@ public class QRCodeStageIntTest {
         String indexQueueName = new PipelineHelper(props).getQueueNameFor(Stage.INDEX);
         DocumentQueue<Path> indexQueue = pathQueueFactory.createQueue(indexQueueName, Path.class);
         List.of(files).forEach(indexQueue::add);
-        StageRegistry registry = new StageRegistry().register(new IndexStage(indexer, text -> Language.ENGLISH));
+        StageRegistry registry = new StageRegistry().register(new IndexStage(indexer, text -> Language.ENGLISH, Extractor::new, null,
+                new FilesystemManifestRepository(artifactDir.getRoot().toPath()), ArtifactLocation.of(artifactDir.getRoot().toPath())));
         Task<Long> taskView = new Task<>(IndexTask.class.getName(), User.local(), args);
         new IndexTask(pathQueueFactory, stringQueueFactory, registry, new UpstreamGate.Factory(taskRepository), taskView,
                       null).call();

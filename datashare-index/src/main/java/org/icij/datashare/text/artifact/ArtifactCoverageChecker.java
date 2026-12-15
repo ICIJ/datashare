@@ -57,7 +57,7 @@ public class ArtifactCoverageChecker {
 
     public Report check(Project project, Path artifactDir, Stream<Document> documents) {
         Path projectRoot = artifactDir.resolve(project.name);
-        FilesystemManifestRepository manifests = new FilesystemManifestRepository(projectRoot);
+        FilesystemManifestRepository manifests = new FilesystemManifestRepository(artifactDir);
         List<Hole> holes = new ArrayList<>();
         long checked = 0;
         long empties = 0;
@@ -69,7 +69,7 @@ public class ArtifactCoverageChecker {
             Document document = iterator.next();
             checked++;
             try {
-                ManifestEntry raw = manifests.get(document.getId(), ArtifactType.RAW.token());
+                ManifestEntry raw = manifests.get(project.name, document.getId(), ArtifactType.RAW.token());
                 // A missing or non-terminal manifest is the real gap: record it and stop here.
                 // Reading the source too would only mask the same failure behind a second symptom.
                 if (raw == null || !raw.isTerminal()) {

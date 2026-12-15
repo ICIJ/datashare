@@ -78,16 +78,16 @@ public class ElasticsearchSpewerTest {
     @Test
     public void test_write_records_raw_manifest_when_recorder_set() throws Exception {
         Path projectRoot = artifactDir.getRoot().toPath().resolve("prj");
-        ManifestRepository repository = new FilesystemManifestRepository(projectRoot);
+        ManifestRepository repository = new FilesystemManifestRepository(artifactDir.getRoot().toPath());
         ElasticsearchSpewer spewer = spewerOn(es.getIndexName(), DEFAULT_OCR_MIN_CONFIDENCE,
-                new ManifestRecorder(repository, projectRoot, List.of(new RawArtifact()), false, null));
+                new ManifestRecorder(repository, "prj", List.of(new RawArtifact()), false, null));
         final TikaDocument document = new DocumentFactory().withIdentifier(new PathIdentifier()).create(get("recorded-file.txt"));
         document.setReader(new ParsingReader(new ByteArrayInputStream("test".getBytes())));
 
         spewer.write(document);
 
         // A root document (level 0) has no payload in its own dir, so an EMPTY entry is recorded.
-        ManifestEntry entry = repository.get(document.getId(), "raw");
+        ManifestEntry entry = repository.get("prj", document.getId(), "raw");
         assertThat(entry).isNotNull();
         assertThat(entry.status()).isEqualTo(ManifestEntryStatus.EMPTY);
     }

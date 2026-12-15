@@ -13,6 +13,8 @@ import org.icij.datashare.extract.MemoryDocumentCollectionFactory;
 import org.icij.datashare.test.ElasticsearchRule;
 import org.icij.datashare.test.LogbackCapturingRule;
 import org.icij.datashare.text.Language;
+import org.icij.datashare.text.artifact.ArtifactLocation;
+import org.icij.datashare.text.artifact.NoopManifestRepository;
 import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
 import org.icij.datashare.text.indexing.elasticsearch.ElasticsearchIndexer;
 import org.icij.datashare.text.indexing.Indexer;
@@ -70,7 +72,8 @@ public class IndexTaskIntTest {
             return spy;
         };
         return new IndexTask(inputQueueFactory, outputQueueFactory,
-                new StageRegistry().register(new IndexStage(indexer, text -> Language.ENGLISH, probingFactory)),
+                new StageRegistry().register(new IndexStage(indexer, text -> Language.ENGLISH, probingFactory, null,
+                        new NoopManifestRepository(), ArtifactLocation.of(artifactDir.getRoot().toPath()))),
                 new UpstreamGate.Factory(taskRepository), task, callback);
     }
 

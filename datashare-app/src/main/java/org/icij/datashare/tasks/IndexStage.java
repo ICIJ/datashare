@@ -18,7 +18,10 @@ import org.icij.datashare.text.DocReference;
 import org.icij.datashare.text.artifact.Artifact;
 import org.icij.datashare.text.artifact.ArtifactRegistry;
 import org.icij.datashare.text.artifact.ArtifactType;
-import org.icij.datashare.text.artifact.FilesystemManifestRepository;
+import org.icij.datashare.text.artifact.ArtifactLocation;
+import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
+import org.icij.datashare.text.artifact.ManifestRepository;
+import org.icij.datashare.text.artifact.NoopManifestRepository;
 import org.icij.datashare.text.artifact.ManifestRecorder;
 import org.icij.datashare.text.indexing.Indexer;
 import org.icij.datashare.text.indexing.LanguageGuesser;
@@ -51,6 +54,8 @@ public class IndexStage implements StageProcessor<Path, String> {
     private final LanguageGuesser languageGuesser;
     private final BiFunction<DocumentFactory, Options<String>, Extractor> extractorFactory;
     private final Function<String, ReportMap> mapFactory;
+    private final ManifestRepository manifests;
+    private final ArtifactLocation location;
 
     /** What the options of a run say, parsed once per context. */
     private record Config(PropertiesProvider properties, IndexOptions indexOptions, ArtifactOptions artifactOptions) {}
@@ -68,6 +73,18 @@ public class IndexStage implements StageProcessor<Path, String> {
     public IndexStage(Indexer indexer, LanguageGuesser languageGuesser,
                       BiFunction<DocumentFactory, Options<String>, Extractor> extractorFactory,
                       Function<String, ReportMap> mapFactory) {
+        // no location: a run that asks for --artifacts fails loudly, so this default is never a silent drop
+        this(indexer, languageGuesser, extractorFactory, mapFactory, new NoopManifestRepository(),
+             ArtifactLocation.none());
+    }
+
+    /** @param manifests where the raw entry of --artifacts is recorded; a no-op repository records nothing
+     *  @param location the process's artifactDir, which --artifacts requires */
+    public IndexStage(Indexer indexer, LanguageGuesser languageGuesser,
+                      BiFunction<DocumentFactory, Options<String>, Extractor> extractorFactory,
+                      Function<String, ReportMap> mapFactory, ManifestRepository manifests, ArtifactLocation location) {
+        this.manifests = manifests;
+        this.location = location;
         this.indexer = indexer;
         this.languageGuesser = languageGuesser;
         this.extractorFactory = extractorFactory;
@@ -153,7 +170,7 @@ public class IndexStage implements StageProcessor<Path, String> {
     /** The recorder for a run that opted in to --artifacts, null otherwise. */
     private ManifestRecorder manifestRecorder(Config config, Extractor extractor, String taskId) {
         ArtifactOptions artifactOptions = config.artifactOptions();
-        return artifactOptions.artifactProjectRoot().map(projectRoot -> {
+        return artifactProjectRoot(artifactOptions).map(projectRoot -> {
             List<Artifact> selected = ArtifactRegistry.withDefaults(config.indexOptions().extractor())
                                                       .select(config.properties().get(ARTIFACTS_OPT).orElse(null));
             boolean artifactStageRuns = new PipelineHelper(config.properties()).stages.contains(Stage.ARTIFACT);
@@ -177,9 +194,21 @@ public class IndexStage implements StageProcessor<Path, String> {
             if (rawSelected || artifactStageRuns) {
                 extractor.setEmbedOutputPath(projectRoot);
             }
-            return new ManifestRecorder(new FilesystemManifestRepository(projectRoot), projectRoot, selected,
-                                        artifactOptions.force(), taskId);
+            return new ManifestRecorder(manifests, artifactOptions.projectName(), selected, artifactOptions.force(),
+                                        taskId);
         }).orElse(null);
+    }
+
+    /** The artifact project root for a run that opted in via --artifacts, or empty when it did not. Throws
+     *  IllegalArgumentException when --artifacts is set without an artifactDir. Call from the RUN path (not the
+     *  constructor): a throw here is reported as a clean task error, whereas a throw from a reflectively-constructed
+     *  task becomes a requeue-forever NackException. */
+    private Optional<Path> artifactProjectRoot(ArtifactOptions artifactOptions) {
+        if (artifactOptions.artifacts().isEmpty()) {
+            return Optional.empty();
+        }
+        Path dir = location.dir().orElseThrow(() -> new IllegalArgumentException("--artifacts requires --artifactDir"));
+        return Optional.of(ArtifactPath.projectRoot(dir, artifactOptions.projectName()));
     }
 
     private void warnIfParseTimeoutDisabled(IndexOptions indexOptions) {
