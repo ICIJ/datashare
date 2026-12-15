@@ -291,7 +291,7 @@ public class StructureArtifactTest {
 
     // The directory the repository derives from (project root, document id), which the producer tests share.
     private Path docDir() {
-        return ArtifactPath.dir(dir.getRoot().toPath(), doc.getId());
+        return ArtifactPath.dir(ArtifactPath.projectRoot(dir.getRoot().toPath(), "prj"), doc.getId());
     }
 
     @Test

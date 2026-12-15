@@ -14,6 +14,7 @@ import org.icij.datashare.text.DocReference;
 import org.icij.datashare.text.Document;
 import org.icij.datashare.text.DocumentBuilder;
 import org.icij.datashare.text.Project;
+import org.icij.datashare.text.artifact.ArtifactLocation;
 import org.icij.datashare.text.artifact.FilesystemManifestRepository;
 import org.icij.datashare.text.artifact.ManifestEntry;
 import org.icij.datashare.text.artifact.ManifestEntryStatus;
@@ -22,6 +23,7 @@ import org.jspecify.annotations.NonNull;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -37,13 +39,35 @@ public class ArtifactStageTest {
 
     @Test(expected = IllegalArgumentException.class)
     public void test_artifact_stage_no_artifact_directory() {
-        new ArtifactStage(indexer).process(List.of(), createCtx(Map.of()));
+        new ArtifactStage(indexer, manifests(), ArtifactLocation.none()).process(List.of(), createCtx(Map.of()));
+    }
+
+    @Test
+    public void test_artifact_stage_no_artifact_directory_in_the_location_fails_even_if_the_args_name_one() {
+        ArtifactStage stage = new ArtifactStage(indexer, manifests(), ArtifactLocation.none());
+
+        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class, () -> stage.process(
+                List.of(), createCtx(Map.of("artifactDir", tempFolder.getRoot().toString()))));
+
+        assertThat(thrown.getMessage()).isEqualTo("cannot process artifact task with empty artifactDir");
+    }
+
+    @Test
+    public void test_an_artifact_dir_in_the_args_does_not_redirect_the_output() throws Exception {
+        indexEmbeddedDoc(EMBEDDED_DOC_SHA256);
+        Path elsewhere = tempFolder.newFolder("elsewhere").toPath();
+
+        StageResult result = run(List.of(EMBEDDED_DOC_SHA256), Map.of("artifactDir", elsewhere.toString()));
+
+        assertThat(result).isEqualTo(new StageResult(1, 0, 0, 0));
+        assertThat(artifactDir("6a/bb").toFile()).isDirectory();
+        assertThat(elsewhere.resolve("prj").toFile()).doesNotExist();
     }
 
     @Test
     public void test_artifact_stage_no_doc_ref() {
-        assertThat(new ArtifactStage(indexer)
-                           .process(List.of(), createCtx(Map.of("artifactDir", tempFolder.getRoot().toString())))
+        assertThat(new ArtifactStage(indexer, manifests(), location())
+                           .process(List.of(), createCtx(Map.of()))
         ).isEqualTo(StageResult.EMPTY);
     }
 
@@ -94,7 +118,7 @@ public class ArtifactStageTest {
         assertThat(result.updated()).isEqualTo(1);
         Path docArtifactDir = artifactDir("6a/bb/" + EMBEDDED_PDF_SHA256);
         assertThat(docArtifactDir.resolve("raw").toFile()).isFile();
-        ManifestEntry structure = manifests().get(EMBEDDED_PDF_SHA256, "structure");
+        ManifestEntry structure = manifests().get("prj", EMBEDDED_PDF_SHA256, "structure");
         assertThat(structure.status()).isEqualTo(ManifestEntryStatus.COMPLETE);
         assertThat(structure.pages().total()).isEqualTo(2);
         assertThat(docArtifactDir.resolve("structure").resolve("page-2.md").toFile()).isFile();
@@ -106,7 +130,7 @@ public class ArtifactStageTest {
 
         run(List.of(EMBEDDED_PDF_SHA256 + "|" + EMBEDDED_DOC_SHA256), Map.of("artifacts", "true", "taskId", "myTaskId"));
 
-        assertThat(manifests().get(EMBEDDED_PDF_SHA256, "structure").taskId())
+        assertThat(manifests().get("prj", EMBEDDED_PDF_SHA256, "structure").taskId())
                 .isEqualTo("myTaskId");
     }
 
@@ -139,14 +163,17 @@ public class ArtifactStageTest {
     }
 
     private StageResult run(List<String> docRefs, Map<String, Object> extraOptions) {
-        Map<String, Object> options = new HashMap<>(Map.of(
-                "artifactDir", tempFolder.getRoot().toString(), "defaultProject", "prj"));
+        Map<String, Object> options = new HashMap<>(Map.of("defaultProject", "prj"));
         options.putAll(extraOptions);
-        return new ArtifactStage(indexer).process(docRefs, createCtx(options));
+        return new ArtifactStage(indexer, manifests(), location()).process(docRefs, createCtx(options));
+    }
+
+    private ArtifactLocation location() {
+        return ArtifactLocation.of(tempFolder.getRoot().toPath());
     }
 
     private FilesystemManifestRepository manifests() {
-        return new FilesystemManifestRepository(tempFolder.getRoot().toPath().resolve("prj"));
+        return new FilesystemManifestRepository(tempFolder.getRoot().toPath());
     }
 
     private Path artifactDir(String relativePath) {

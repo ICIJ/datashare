@@ -1,5 +1,6 @@
 package org.icij.datashare.web;
 
+import org.icij.datashare.text.artifact.FilesystemManifestRepository;
 import net.codestory.rest.Response;
 import org.icij.datashare.PropertiesProvider;
 import org.icij.datashare.db.JooqRepository;
@@ -61,7 +62,8 @@ public class ArtifactResourceTest extends AbstractProdWebServerTest {
         when(propertiesProvider.createMerged(any())).thenCallRealMethod();
         configure(routes -> routes
                 .add(new ArtifactResource(indexer, propertiesProvider,
-                        new DocumentSourceAccess(jooqRepository, indexer, propertiesProvider)))
+                        new DocumentSourceAccess(jooqRepository, indexer, propertiesProvider),
+                        new FilesystemManifestRepository(artifactDir.toPath())))
                 .filter(new LocalUserFilter(new PropertiesProvider(), jooqRepository)));
     }
 

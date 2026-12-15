@@ -1,5 +1,6 @@
 package org.icij.datashare.tasks;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.icij.datashare.PropertiesProvider;
 import org.icij.datashare.text.artifact.ArtifactType;
 import org.junit.Test;
@@ -49,21 +50,20 @@ public class ArtifactOptionsTest {
     }
 
     @Test
-    public void test_artifact_project_root_absent_when_artifacts_not_set() {
-        ArtifactOptions options = new PropertiesProvider(Map.of()).toRecord(ArtifactOptions.class);
-        assertThat(options.artifactProjectRoot()).isEqualTo(Optional.empty());
+    public void test_a_payload_that_still_carries_artifact_dir_deserializes() throws Exception {
+        // a strict mapper: only @JsonIgnoreProperties keeps in-flight Temporal payloads and old REST args readable
+        ArtifactOptions options = new ObjectMapper().readValue(
+                "{\"projectName\":\"bar\",\"artifactDir\":\"/tmp/art\",\"artifacts\":\"raw\"}", ArtifactOptions.class);
+
+        assertThat(options.projectName()).isEqualTo("bar");
+        assertThat(options.artifacts()).containsExactly(ArtifactType.RAW);
     }
 
     @Test
-    public void test_artifact_project_root_resolved_when_artifacts_and_artifact_dir_set() {
-        ArtifactOptions options = new PropertiesProvider(Map.of("artifacts", "true", "artifactDir", "/tmp/art", "projectName", "bar")).toRecord(ArtifactOptions.class);
-        assertThat(options.artifactProjectRoot()).isEqualTo(Optional.of(Path.of("/tmp/art").resolve("bar")));
-    }
+    public void test_artifact_dir_in_the_properties_is_ignored() {
+        ArtifactOptions options = new PropertiesProvider(Map.of("artifactDir", "/tmp/art", "projectName", "bar")).toRecord(ArtifactOptions.class);
 
-    @Test(expected = IllegalArgumentException.class)
-    public void test_artifact_project_root_throws_when_artifacts_set_without_artifact_dir() {
-        ArtifactOptions options = new PropertiesProvider(Map.of("artifacts", "true")).toRecord(ArtifactOptions.class);
-        options.artifactProjectRoot();
+        assertThat(options.projectName()).isEqualTo("bar");
     }
 
     @Test

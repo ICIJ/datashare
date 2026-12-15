@@ -117,6 +117,17 @@ public class IndexStageTest {
         verify(extractor, times(2)).close();
     }
 
+    @Test
+    public void test_artifacts_without_an_artifact_dir_in_the_process_fails_even_if_the_args_name_one() {
+        ScopedStageContext<String> withArtifacts = new DefaultStageContext<>("taskId", Project.project("prj"),
+                Map.of("defaultProject", "prj", "artifacts", "raw", "artifactDir", "/from/the/args"), out -> {});
+
+        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                                                       () -> stage.process(List.of(Paths.get("a.txt")), withArtifacts));
+
+        assertThat(thrown.getMessage()).isEqualTo("--artifacts requires --artifactDir");
+    }
+
     private ScopedStageContext<String> ctxWithReport(String reportName) {
         return new DefaultStageContext<>("taskId", Project.project("prj"), Map.of("defaultProject", "prj", "reportName", reportName), out -> {});
     }

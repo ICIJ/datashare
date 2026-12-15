@@ -81,7 +81,7 @@ public class ArtifactProducer {
     // that produced it. put() holds the per-doc write lock while it merges the entry, so the recorded
     // manifest stays consistent (and cross-process/host safe) with the payload just written.
     private void record(ArtifactContext context, ArtifactType type, ManifestEntry entry) throws IOException {
-        repository.put(context.document().getId(), type.token(), entry.withTaskId(taskId));
+        repository.put(context.project().getName(), context.document().getId(), type.token(), entry.withTaskId(taskId));
     }
 
     // Restoring the flag is what ends ArtifactTask's while(!isInterrupted()) loop instead of polling the
@@ -142,15 +142,15 @@ public class ArtifactProducer {
     }
 
     private boolean isCurrent(ArtifactType type, Artifact artifact, ArtifactContext context) throws IOException {
-        ManifestEntry existing = repository.get(context.document().getId(), type.token());
+        ManifestEntry existing = repository.get(context.project().getName(), context.document().getId(), type.token());
         // The document's own fingerprint, the one produce() records: comparing the run-level one here
         // would skip a document whose payload was made under a different per-document input.
         if (existing == null || !existing.isCurrentFor(artifact.taskInput(context.document()))) {
             return false;
         }
         // A terminal entry is not proof the payload survived a JVM death mid-swap or a failed restore.
-        // Asking the disk is what lets a plain re-run repair it, instead of --artifactsForce on the corpus.
-        if (ArtifactPayload.isMissing(context.docArtifactDir(), type, existing)) {
+        // Asking the store is what lets a plain re-run repair it, instead of --artifactsForce on the corpus.
+        if (repository.isPayloadMissing(context.project().getName(), context.document().getId(), type, existing)) {
             LOGGER.warn("'{}' entry for document {} is current but its payload is gone: re-producing", type.token(),
                         context.document().getId());
             return false;

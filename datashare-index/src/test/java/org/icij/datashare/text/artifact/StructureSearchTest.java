@@ -18,6 +18,7 @@ import static org.fest.assertions.Assertions.assertThat;
  *  in the requested format, and then counts every page that manifest advertises. */
 public class StructureSearchTest {
     @Rule public TemporaryFolder dir = new TemporaryFolder();
+    private static final String PROJECT = "project";
     private static final String DOC = "abcdef0123";
     private ManifestRepository manifests;
     private ArtifactReader reader;
@@ -28,13 +29,13 @@ public class StructureSearchTest {
     }
 
     private StructureSearch markdownSearch() {
-        return new StructureSearch(reader, DOC, "md");
+        return new StructureSearch(reader, PROJECT, DOC, "md");
     }
 
     // Written through ArtifactPath, never through an inline page-N format: a duplicated format
     // string would let writer and reader drift together and hide a naming bug from these tests.
     private Path writePages(String extension, String... pages) throws Exception {
-        Path node = ArtifactPath.dir(dir.getRoot().toPath(), DOC);
+        Path node = ArtifactPath.dir(ArtifactPath.projectRoot(dir.getRoot().toPath(), PROJECT), DOC);
         Files.createDirectories(ArtifactPath.payloadDir(node, ArtifactType.STRUCTURE));
         for (int page = 1; page <= pages.length; page++) {
             Files.writeString(ArtifactPath.payloadPage(node, ArtifactType.STRUCTURE, page, extension), pages[page - 1]);
@@ -44,7 +45,7 @@ public class StructureSearchTest {
 
     // Advertises `total` pages regardless of how many were written, so a test can claim more.
     private void completeManifest(int total) throws Exception {
-        manifests.put(DOC, ArtifactType.STRUCTURE.token(),
+        manifests.put(PROJECT, DOC, ArtifactType.STRUCTURE.token(),
                 ManifestEntry.paginated(Map.of(), total).withStatus(ManifestEntryStatus.COMPLETE));
     }
 
@@ -59,7 +60,7 @@ public class StructureSearchTest {
         Path node = writePages("md", "data");
         // Paginated and on disk, but no status: the strict store reads a half-written artifact as
         // absent rather than serving what a crashed producer happened to leave behind.
-        manifests.put(DOC, ArtifactType.STRUCTURE.token(), ManifestEntry.paginated(Map.of(), 1));
+        manifests.put(PROJECT, DOC, ArtifactType.STRUCTURE.token(), ManifestEntry.paginated(Map.of(), 1));
         assertThat(markdownSearch().search("data")).isNull();
     }
 
@@ -127,7 +128,7 @@ public class StructureSearchTest {
         // whose every page is unreadable does. Ignoring the budget would answer the three pages
         // instead, which is what this pins. The production budget is ten seconds precisely so it
         // never fires on a real document, which is also why no test can reach it.
-        assertThat(new StructureSearch(reader, DOC, "md", Duration.ZERO)
+        assertThat(new StructureSearch(reader, PROJECT, DOC, "md", Duration.ZERO)
                 .search("data")).isNull();
     }
 
@@ -160,7 +161,7 @@ public class StructureSearchTest {
         // Same document, same manifest, only the requested format differs, so the null below can
         // come from nothing but the missing format.
         assertThat(markdownSearch().search("data")).isNotNull();
-        assertThat(new StructureSearch(reader, DOC, "xhtml").search("data")).isNull();
+        assertThat(new StructureSearch(reader, PROJECT, DOC, "xhtml").search("data")).isNull();
     }
 
     @Test

@@ -30,15 +30,19 @@ public class FilesystemManifestRepository implements ManifestRepository {
     // is kept alive by that thread's own reference to it, so one dir still maps to one lock for as long
     // as it is in use, which is what the FileLock non-overlap guarantee below relies on.
     private static final ConcurrentMap<String, ReentrantLock> JVM_LOCKS = new MapMaker().weakValues().makeMap();
-    private final Path projectRoot;
+    private final Path artifactDir;
 
-    public FilesystemManifestRepository(Path projectRoot) {
-        this.projectRoot = projectRoot;
+    public FilesystemManifestRepository(Path artifactDir) {
+        this.artifactDir = artifactDir;
+    }
+
+    private Path docDir(String project, String docId) {
+        return ArtifactPath.dir(ArtifactPath.projectRoot(artifactDir, project), docId);
     }
 
     @Override
-    public ManifestEntry get(String docId, String type) throws IOException {
-        Path manifest = ArtifactPath.manifest(projectRoot, docId);
+    public ManifestEntry get(String projectId, String docId, String type) throws IOException {
+        Path manifest = docDir(projectId, docId).resolve(ArtifactPath.MANIFEST_FILE);
         // No manifest yet means nothing has been produced for this node; a present manifest
         // without this type's key means the same for that one type. Both read as "not found".
         if (!Files.exists(manifest)) {
@@ -52,8 +56,13 @@ public class FilesystemManifestRepository implements ManifestRepository {
     }
 
     @Override
-    public void put(String docId, String type, ManifestEntry entry) throws IOException {
-        inLock(docId, () -> mergeEntryIntoManifest(docId, type, entry));
+    public boolean isPayloadMissing(String projectId, String docId, ArtifactType type, ManifestEntry entry) {
+        return ArtifactPayload.isMissing(docDir(projectId, docId), type, entry);
+    }
+
+    @Override
+    public void put(String projectId, String docId, String type, ManifestEntry entry) throws IOException {
+        inLock(projectId, docId, () -> mergeEntryIntoManifest(projectId, docId, type, entry));
     }
 
     @FunctionalInterface
@@ -62,8 +71,8 @@ public class FilesystemManifestRepository implements ManifestRepository {
     }
 
     // Held only for the manifest merge: payload files are written before put() and are not covered.
-    private void inLock(String docId, ManifestAction action) throws IOException {
-        Path docArtifactDir = ArtifactPath.dir(projectRoot, docId);
+    private void inLock(String project, String docId, ManifestAction action) throws IOException {
+        Path docArtifactDir = docDir(project, docId);
         Files.createDirectories(docArtifactDir);
         // Serialise writers within this JVM first: a FileLock is owned per-JVM (not per-thread),
         // so two threads sharing the channel would otherwise collide on the same lock region.
@@ -85,8 +94,9 @@ public class FilesystemManifestRepository implements ManifestRepository {
     // than through Map<String, ManifestEntry>: datashare-python owns other types in this file and writes
     // fields this record does not model, which a round-trip through ManifestEntry would destroy (the byte
     // offsets of a docling payload are the only copy there is).
-    private void mergeEntryIntoManifest(String docId, String type, ManifestEntry entry) throws IOException {
-        Path manifest = ArtifactPath.manifest(projectRoot, docId);
+    private void mergeEntryIntoManifest(String project, String docId, String type, ManifestEntry entry) throws
+            IOException {
+        Path manifest = docDir(project, docId).resolve(ArtifactPath.MANIFEST_FILE);
         ObjectNode currentEntries = Files.exists(manifest) ? read(manifest) : MAPPER.createObjectNode();
         currentEntries.set(type, MAPPER.valueToTree(entry));
         writeAtomically(manifest, currentEntries);

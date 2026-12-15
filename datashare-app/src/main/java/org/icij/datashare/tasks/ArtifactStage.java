@@ -1,10 +1,10 @@
 package org.icij.datashare.tasks;
 
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import static java.util.Optional.ofNullable;
 import org.icij.datashare.PropertiesProvider;
 import static org.icij.datashare.PropertiesProvider.mapToRecord;
 import org.icij.datashare.Stage;
@@ -19,7 +19,8 @@ import org.icij.datashare.text.artifact.Artifact;
 import org.icij.datashare.text.artifact.ArtifactContext;
 import org.icij.datashare.text.artifact.ArtifactProducer;
 import org.icij.datashare.text.artifact.ArtifactRegistry;
-import org.icij.datashare.text.artifact.FilesystemManifestRepository;
+import org.icij.datashare.text.artifact.ArtifactLocation;
+import org.icij.datashare.text.artifact.ManifestRepository;
 import org.icij.datashare.text.indexing.Indexer;
 import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
 import org.icij.datashare.text.indexing.elasticsearch.SourceExtractor;
@@ -30,15 +31,20 @@ import org.slf4j.LoggerFactory;
 public class ArtifactStage implements StageProcessor<String, Void> {
     private final Logger logger = LoggerFactory.getLogger(this.getClass());
     private final Indexer indexer;
+    private final ManifestRepository manifests;
+    private final ArtifactLocation location;
     private final Function<Map<String, Object>, SourceExtractor> extractorFactory;
 
-    public ArtifactStage(Indexer indexer) {
-        this(indexer, options -> new SourceExtractor(new PropertiesProvider(options)));
+    public ArtifactStage(Indexer indexer, ManifestRepository manifests, ArtifactLocation location) {
+        this(indexer, manifests, location, options -> new SourceExtractor(new PropertiesProvider(options)));
     }
 
     /** For tests */
-    ArtifactStage(Indexer indexer, Function<Map<String, Object>, SourceExtractor> extractorFactory) {
+    ArtifactStage(Indexer indexer, ManifestRepository manifests, ArtifactLocation location,
+                  Function<Map<String, Object>, SourceExtractor> extractorFactory) {
         this.indexer = indexer;
+        this.manifests = manifests;
+        this.location = location;
         this.extractorFactory = extractorFactory;
     }
 
@@ -65,17 +71,24 @@ public class ArtifactStage implements StageProcessor<String, Void> {
 
     private RunSetup setup(StageContext<Void> ctx) {
         ArtifactOptions artifactOptions = mapToRecord(ArtifactOptions.class, ctx.options());
-        ofNullable(artifactOptions.artifactDir()).orElseThrow(() -> new IllegalArgumentException(
+        Path artifactDir = location.dir().orElseThrow(() -> new IllegalArgumentException(
                 String.format("cannot process artifact task with empty %s", ARTIFACT_DIR_OPT)));
         ArtifactRegistry registry = ArtifactRegistry.withDefaults(mapToRecord(ExtractorOptions.class, ctx.options()));
         List<Artifact> selected = artifactOptions.artifacts().isEmpty() ? registry.select((String) null) :
                                   registry.select(artifactOptions.artifacts());
         // isCancelled reads the calling thread, so the one producer shared by the workers stays correct
-        Path projectRoot = ArtifactPath.projectRoot(artifactOptions.artifactDir(), artifactOptions.projectName());
-        ArtifactProducer producer =
-                new ArtifactProducer(new FilesystemManifestRepository(projectRoot), ctx::isCancelled, ctx.taskId());
+        Path projectRoot = ArtifactPath.projectRoot(artifactDir, artifactOptions.projectName());
+        ArtifactProducer producer = new ArtifactProducer(manifests, ctx::isCancelled, ctx.taskId());
         return new RunSetup(artifactOptions, Project.project(artifactOptions.projectName()), projectRoot, selected,
-                            producer, extractorFactory.apply(ctx.options()));
+                            producer, extractorFactory.apply(withArtifactDir(ctx.options(), artifactDir)));
+    }
+
+    // The extractor reads its artifactDir from the options it is given: override whatever the task args
+    // carry, so the args cannot point it somewhere other than the directory the manifests are written to.
+    private static Map<String, Object> withArtifactDir(Map<String, Object> options, Path artifactDir) {
+        Map<String, Object> overlaid = new HashMap<>(options);
+        overlaid.put(ARTIFACT_DIR_OPT, artifactDir.toString());
+        return overlaid;
     }
 
     @Override

@@ -34,7 +34,7 @@ public class ArtifactCoverageCheckerTest {
     }
 
     private void seedTerminalManifest(String docId) throws Exception {
-        new FilesystemManifestRepository(artifactDir.getRoot().toPath().resolve("prj")).put(docId, "raw",
+        new FilesystemManifestRepository(artifactDir.getRoot().toPath()).put("prj", docId, "raw",
                 ManifestEntry.singleFile(Map.of(), "text/plain", "raw").withStatus(ManifestEntryStatus.COMPLETE));
     }
 

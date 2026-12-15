@@ -169,7 +169,7 @@ public class PageArtifactTest {
     private ArtifactContext rootContext(Path source, String contentType) {
         Document doc = createDoc("6abb96950946b62bb993307c8945c0c096982783bab7fa24901522426840ca3e")
                 .with(source).ofContentType(contentType).build();
-        return new ArtifactContext(project, doc, ArtifactPath.dir(dir.getRoot().toPath(), doc.getId()), mock(SourceExtractor.class));
+        return new ArtifactContext(project, doc, ArtifactPath.dir(ArtifactPath.projectRoot(dir.getRoot().toPath(), "prj"), doc.getId()), mock(SourceExtractor.class));
     }
 
     private Path contentTxt(ArtifactContext context) {
@@ -261,7 +261,7 @@ public class PageArtifactTest {
         Document doc = createDoc("1a2b96950946b62bb993307c8945c0c096982783bab7fa24901522426840ca3e")
                 .with(Path.of("/absent/root.eml")).ofContentType("application/pdf")
                 .withExtractionLevel((short) 2).build();
-        return new ArtifactContext(project, doc, ArtifactPath.dir(dir.getRoot().toPath(), doc.getId()), sources);
+        return new ArtifactContext(project, doc, ArtifactPath.dir(ArtifactPath.projectRoot(dir.getRoot().toPath(), "prj"), doc.getId()), sources);
     }
 
     @Test
@@ -275,7 +275,7 @@ public class PageArtifactTest {
                 .with(twoPagePdf()).ofContentType("application/pdf")
                 .withExtractionLevel((short) 0).withRootId("another-id").build();
         ArtifactContext context = new ArtifactContext(project, doc,
-                ArtifactPath.dir(dir.getRoot().toPath(), doc.getId()), sources);
+                ArtifactPath.dir(ArtifactPath.projectRoot(dir.getRoot().toPath(), "prj"), doc.getId()), sources);
         when(sources.getSource(project, doc)).thenThrow(new java.io.FileNotFoundException("no raw payload"));
 
         try {
