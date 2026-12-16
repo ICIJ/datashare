@@ -19,7 +19,7 @@ import static org.icij.datashare.asynctasks.Task.State.DONE;
 
 @RunWith(MockitoJUnitRunner.class)
 public class TaskFiltersTest {
-    private final TaskResource taskResource = new TaskResource(null, null, null, null, null);
+    private final TaskResource taskResource = new TaskResource(null, null, null, null, null, null, null);
 
     @Test(expected = BadRequestException.class)
     public void test_task_filters_from_context_should_throw_for_unsupported_filter() {

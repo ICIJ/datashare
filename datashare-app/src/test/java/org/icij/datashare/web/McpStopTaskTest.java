@@ -18,6 +18,7 @@ import org.icij.datashare.policies.TaskPolicyAnnotation;
 import org.icij.datashare.policies.TaskPolicyChecker;
 import org.icij.datashare.batch.BatchSearchRepository;
 import org.icij.datashare.tasks.TaskFinder;
+import org.icij.datashare.tasks.TaskSpecRegistry;
 import org.icij.datashare.session.DatashareUser;
 import org.icij.datashare.tasks.TestSleepingTask;
 import org.icij.datashare.tasks.TestTaskUtils;
@@ -62,7 +63,8 @@ public class McpStopTaskTest extends AbstractProdWebServerTest {
                                                 : TaskPolicyChecker.ALLOW_ALL;
         TaskResource taskResource = new TaskResource(taskFactory, taskManager, new PropertiesProvider(),
                                                      mock(BatchSearchRepository.class),
-                                                     new TaskFinder(taskManager, mock(BatchSearchRepository.class)));
+                                                     new TaskFinder(taskManager, mock(BatchSearchRepository.class)),
+                                                     TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry());
         McpResource mcp = new McpResource(Set.of(new McpStopTaskTool(taskResource, taskManager, taskPolicyChecker)));
         Users users = new Users() {
             @Override

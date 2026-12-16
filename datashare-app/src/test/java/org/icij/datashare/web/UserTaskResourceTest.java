@@ -7,7 +7,9 @@ import org.icij.datashare.asynctasks.bus.amqp.UriResult;
 import org.icij.datashare.batch.BatchSearchRepository;
 import org.icij.datashare.session.DatashareUser;
 import org.icij.datashare.tasks.DatashareTaskFactory;
+import org.icij.datashare.policies.TaskPolicyChecker;
 import org.icij.datashare.tasks.TaskFinder;
+import org.icij.datashare.tasks.TaskSpecRegistry;
 import org.icij.datashare.user.User;
 import org.icij.datashare.user.UserTask;
 import org.icij.datashare.web.testhelpers.AbstractProdWebServerTest;
@@ -221,7 +223,7 @@ public class UserTaskResourceTest extends AbstractProdWebServerTest {
     private void setupAppWith(DatashareTaskFactory taskFactory, String... userLogins) {
         final PropertiesProvider propertiesProvider = new PropertiesProvider(Map.of("mode", "LOCAL"));
         taskManager = new TaskManagerMemory(taskFactory, new TaskRepositoryMemory(), new PropertiesProvider(), new CountDownLatch(1));
-        configure(routes -> routes.add(new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, new TaskFinder(taskManager, batchSearchRepository)))
+        configure(routes -> routes.add(new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, new TaskFinder(taskManager, batchSearchRepository), TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter(new BasicAuthFilter("/", "ds", DatashareUser.users(userLogins))));
     }
 

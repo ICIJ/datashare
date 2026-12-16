@@ -8,8 +8,11 @@ import net.codestory.rest.Response;
 import net.codestory.rest.RestAssert;
 import net.codestory.rest.ShouldChain;
 import org.icij.datashare.PropertiesProvider;
+import org.icij.datashare.asynctasks.Group;
 import org.icij.datashare.asynctasks.Task;
 import org.icij.datashare.asynctasks.TaskFilters;
+import org.icij.datashare.asynctasks.TaskAlreadyExists;
+import org.icij.datashare.asynctasks.TaskManager;
 import org.icij.datashare.asynctasks.TaskManagerMemory;
 import org.icij.datashare.asynctasks.TaskRepositoryMemory;
 import org.icij.datashare.asynctasks.bus.amqp.TaskCreation;
@@ -44,6 +47,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 
 import java.io.IOException;
+import java.io.Serializable;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -100,7 +104,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
         pipelineRegistry.register(EmailPipeline.class);
         LocalUserFilter localUserFilter = new LocalUserFilter(getDefaultPropertiesProvider(), jooqRepository);
         configure(routes -> routes
-                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter(localUserFilter)
         );
         TestTaskUtils.init(taskFactory);
@@ -368,7 +372,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     public void test_index_file_forbidden_in_server_mode() {
         configure(routes -> {
             PropertiesProvider propertiesProvider = new PropertiesProvider(Map.of("mode", Mode.SERVER.name()));
-            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder);
+            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry());
             BasicAuthFilter basicAuthFilter = new BasicAuthFilter("/", "icij", singleUser(local()));
             routes.filter(basicAuthFilter).add(taskResource);
         });
@@ -382,7 +386,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     public void test_index_forbidden_in_server_mode() {
         configure(routes -> {
             PropertiesProvider propertiesProvider = new PropertiesProvider(Map.of("mode", Mode.SERVER.name()));
-            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder);
+            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry());
             BasicAuthFilter basicAuthFilter = new BasicAuthFilter("/", "icij", singleUser(local()));
             routes.filter(basicAuthFilter).add(taskResource);
         });
@@ -558,7 +562,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     public void test_scan_forbidden_in_server_mode() {
         configure(routes -> {
             PropertiesProvider propertiesProvider = new PropertiesProvider(Map.of("mode", Mode.SERVER.name()));
-            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder);
+            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry());
             BasicAuthFilter basicAuthFilter = new BasicAuthFilter("/", "icij", singleUser(local()));
             routes.filter(basicAuthFilter).add(taskResource);
         });
@@ -596,7 +600,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     public void test_digest_project_name_is_not_set_with_no_digest_project() throws IOException, InterruptedException {
         PropertiesProvider propertiesProvider = new PropertiesProvider(Map.of("noDigestProject", "true", "digestProjectName", "local-datashare"));
         configure(routes -> routes
-                .add(new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter(new LocalUserFilter(propertiesProvider, jooqRepository)));
         String body = "{\"options\":{\"filter\": true, \"defaultProject\": \"foo\"}}";
         String path = Objects.requireNonNull(getClass().getResource("/docs/")).getPath();
@@ -642,7 +646,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     public void test_findNames_forbidden_in_server_mode() {
         configure(routes -> {
             PropertiesProvider propertiesProvider = new PropertiesProvider(Map.of("mode", Mode.SERVER.name()));
-            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder);
+            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry());
             BasicAuthFilter basicAuthFilter = new BasicAuthFilter("/", "icij", singleUser(local()));
             routes.filter(basicAuthFilter).add(taskResource);
         });
@@ -809,7 +813,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
         configure(routes -> routes
                 .registerAroundAnnotation(TaskPolicy.class, taskPolicyAnnotation)
-                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter(new BasicAuthFilter("/", "icij", DatashareUser.users("john", "notJohn")))
         );
 
@@ -836,7 +840,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
         configure(routes -> routes
                 .registerAroundAnnotation(TaskPolicy.class, taskPolicyAnnotation)
-                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter(new BasicAuthFilter("/", "icij", DatashareUser.users("owner")))
         );
 
@@ -861,7 +865,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
         configure(routes -> routes
                 .registerAroundAnnotation(TaskPolicy.class, taskPolicyAnnotation)
-                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter(new BasicAuthFilter("/", "icij", DatashareUser.users("john", "notJohn")))
         );
 
@@ -887,7 +891,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
         configure(routes -> routes
                 .registerAroundAnnotation(TaskPolicy.class, taskPolicyAnnotation)
-                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter(new BasicAuthFilter("/", "icij", DatashareUser.users("owner")))
         );
 
@@ -912,7 +916,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
         configure(routes -> routes
                 .registerAroundAnnotation(TaskPolicy.class, taskPolicyAnnotation)
-                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter(new BasicAuthFilter("/", "icij", DatashareUser.users("john")))
         );
 
@@ -941,7 +945,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
         configure(routes -> routes
                 .registerAroundAnnotation(TaskPolicy.class, taskPolicyAnnotation)
-                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter(new BasicAuthFilter("/", "icij", DatashareUser.users("john")))
         );
 
@@ -1078,6 +1082,35 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     }
 
     @Test
+    public void test_create_new_task_with_plain_list_and_object_args() throws Exception {
+        put("/api/task/plain_id", """
+            {"id":"plain_id","name":"my.python.task",
+            "args":{"defaultProject":"local-datashare","docs":["d1","d2"],"config":{"model":"m"}}}""")
+                .should().respond(201);
+
+        Task<?> task = taskManager.getTask("plain_id");
+        assertThat(task.args.get("docs")).isInstanceOf(List.class);
+        assertThat((List<?>) task.args.get("docs")).isEqualTo(List.of("d1", "d2"));
+        assertThat(task.args.get("config")).isInstanceOf(Map.class);
+        assertThat(((Map<?, ?>) task.args.get("config")).get("model")).isEqualTo("m");
+    }
+
+    @Test
+    public void test_create_new_task_from_python_client_body() {
+        put("/api/task/py_id", """
+            {"@type":"Task","id":"py_id","name":"my.python.task",
+            "args":{"defaultProject":"local-datashare","docs":["d1"]},"state":"CREATED"}""")
+                .should().respond(201);
+    }
+
+    @Test
+    public void test_create_new_task_without_args() {
+        put("/api/task/no_args_id", """
+            {"id":"no_args_id","name":"my.python.task"}""")
+                .should().respond(201);
+    }
+
+    @Test
     public void test_create_new_task_with_batch_download_returns_400() throws Exception {
         BatchDownload batchDownload = new BatchDownload(List.of(project("local-datashare")), local(), "*");
         put("/api/task/my_batch_download_id", JsonObjectMapper.writeValueAsString(
@@ -1094,11 +1127,63 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     }
 
     private void configureServerMode() {
+        configureServerMode(TaskPolicyChecker.ALLOW_ALL);
+    }
+
+    private void configureServerMode(TaskPolicyChecker taskPolicyChecker) {
+        configureServerMode(taskPolicyChecker, singleUser(local()));
+    }
+
+    private void configureServerMode(TaskPolicyChecker taskPolicyChecker, Users user) {
         configure(routes -> {
-            PropertiesProvider propertiesProvider = new PropertiesProvider(Map.of("mode", Mode.SERVER.name()));
-            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder);
-            routes.filter(new BasicAuthFilter("/", "icij", singleUser(local()))).add(taskResource);
+            PropertiesProvider propertiesProvider = new PropertiesProvider(Map.of("mode", Mode.SERVER.name(), "defaultProject", "default-p"));
+            TaskResource taskResource = new TaskResource(taskFactory, taskManager, propertiesProvider, batchSearchRepository, taskFinder, taskPolicyChecker, new TaskSpecRegistry());
+            routes.filter(new BasicAuthFilter("/", "icij", user)).add(taskResource);
         });
+    }
+
+    private static String specTaskJson(String id, Map<String, Object> args) throws Exception {
+        return JsonObjectMapper.writeValueAsString(Map.of("id", id, "name", "test.spec", "args", args));
+    }
+
+    private void configureWithSpec(TaskPolicyChecker taskPolicyChecker) {
+        configureWithSpec(taskPolicyChecker, taskManager);
+    }
+
+    private void configureWithSpec(TaskPolicyChecker taskPolicyChecker, TaskManager manager) {
+        TaskSpecRegistry registry = new TaskSpecRegistry();
+        registry.register(new TaskSpec() {
+            @Override
+            public String name() {
+                return "test.spec";
+            }
+
+            @Override
+            public Optional<String> group() {
+                return Optional.of("Python");
+            }
+
+            @Override
+            public List<String> projects(Map<String, Object> args) {
+                return args.get("project") instanceof String project ? List.of(project) : List.of();
+            }
+
+            @Override
+            public Map<String, Object> prepare(Map<String, Object> args, User user) throws InvalidTaskArgs {
+                if (args.containsKey("user")) {
+                    throw new InvalidTaskArgs("user in args");
+                }
+                if (!args.containsKey("lang")) {
+                    throw new InvalidTaskArgs("missing lang");
+                }
+                Map<String, Object> prepared = new HashMap<>(args);
+                prepared.put("prepared", true);
+                return prepared;
+            }
+        });
+        configure(routes -> routes
+                .add(new TaskResource(taskFactory, manager, getDefaultPropertiesProvider(), batchSearchRepository, new TaskFinder(manager, batchSearchRepository), taskPolicyChecker, registry))
+                .filter(new LocalUserFilter(getDefaultPropertiesProvider(), jooqRepository)));
     }
 
     private static String taskJson(String id, String name, Map<String, Object> args) throws Exception {
@@ -1107,7 +1192,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
     private void configureWithUser(DatashareUser user) {
         configure(routes -> routes
-                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder))
+                .add(new TaskResource(taskFactory, taskManager, getDefaultPropertiesProvider(), batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
                 .filter((uri, context, next) -> {
                     context.setCurrentUser(user);
                     return next.get();
@@ -1305,10 +1390,195 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     }
 
     @Test
-    public void test_create_non_pipeline_task_allowed_in_server_mode() throws Exception {
-        configureServerMode();
+    public void test_create_task_without_project_in_server_mode_uses_default_project_for_member() throws Exception {
+        authorizer = new Authorizer(adapter);
+        DatashareUser john = new DatashareUser("john");
+        authorizer.addRoleForUserInProject(john, Role.PROJECT_MEMBER, Domain.DEFAULT, project("default-p"));
+        configureServerMode(new TaskPolicyAnnotation(authorizer, taskManager), DatashareUser.users("john"));
+
         put("/api/task/python_id?group=Python", taskJson("python_id", "my.python.task", Map.of("key", "val")))
+                .withPreemptiveAuthentication("john", "").should().respond(201);
+
+        assertThat(taskManager.getTask("python_id").args).includes(entry("key", "val"));
+        assertThat(taskManager.getTask("python_id").args.keySet()).excludes("project", "defaultProject");
+    }
+
+    @Test
+    public void test_create_task_without_project_in_server_mode_requires_role_on_default_project() throws Exception {
+        authorizer = new Authorizer(adapter);
+        DatashareUser john = new DatashareUser("john");
+        authorizer.addRoleForUserInProject(john, Role.PROJECT_MEMBER, Domain.DEFAULT, project("p1"));
+        configureServerMode(new TaskPolicyAnnotation(authorizer, taskManager), DatashareUser.users("john"));
+
+        put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("key", "val")))
+                .withPreemptiveAuthentication("john", "").should().respond(403).contain("{\"error\":\"insufficient role\"}");
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_task_with_project_in_server_mode_for_member_returns_201() throws Exception {
+        authorizer = new Authorizer(adapter);
+        DatashareUser john = new DatashareUser("john");
+        authorizer.addRoleForUserInProject(john, Role.PROJECT_MEMBER, Domain.DEFAULT, project("p1"));
+        configureServerMode(new TaskPolicyAnnotation(authorizer, taskManager), DatashareUser.users("john"));
+
+        put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("project", "p1")))
+                .withPreemptiveAuthentication("john", "").should().respond(201);
+    }
+
+    @Test
+    public void test_create_task_with_project_in_server_mode_without_role_returns_403() throws Exception {
+        authorizer = new Authorizer(adapter);
+        DatashareUser john = new DatashareUser("john");
+        authorizer.addRoleForUserInProject(john, Role.PROJECT_MEMBER, Domain.DEFAULT, project("default-p"));
+        configureServerMode(new TaskPolicyAnnotation(authorizer, taskManager), DatashareUser.users("john"));
+
+        put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("project", "p1")))
+                .withPreemptiveAuthentication("john", "").should().respond(403).contain("{\"error\":\"insufficient role\"}");
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_task_requires_role_on_project_and_default_project() throws Exception {
+        authorizer = new Authorizer(adapter);
+        DatashareUser john = new DatashareUser("john");
+        authorizer.addRoleForUserInProject(john, Role.PROJECT_MEMBER, Domain.DEFAULT, project("p1"));
+        configureServerMode(new TaskPolicyAnnotation(authorizer, taskManager), DatashareUser.users("john"));
+
+        put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("project", "p1", "defaultProject", "p2")))
+                .withPreemptiveAuthentication("john", "").should().respond(403);
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_task_without_project_in_server_mode_checks_member_role() throws Exception {
+        List<Role> roles = new ArrayList<>();
+        List<List<String>> projects = new ArrayList<>();
+        TaskPolicyChecker checker = new TaskPolicyChecker() {
+            @Override
+            public boolean isAllowed(DatashareUser user, Task<Serializable> task, TaskPolicy policy) {
+                return true;
+            }
+
+            @Override
+            public boolean canCreate(DatashareUser user, Collection<String> projectIds, Role role) {
+                roles.add(role);
+                projects.add(List.copyOf(projectIds));
+                return true;
+            }
+        };
+        configureServerMode(checker);
+
+        put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("key", "val")))
                 .withPreemptiveAuthentication("local", "pass").should().respond(201);
+
+        assertThat(roles).containsExactly(Role.PROJECT_MEMBER);
+        assertThat(projects).containsExactly(List.of("default-p"));
+    }
+
+    @Test
+    public void test_create_task_without_project_in_server_mode_for_api_key_scoped_to_other_project_returns_403() throws Exception {
+        DatashareUser cecile = new DatashareUser(User.localUser("cecile", "p1", "default-p"));
+        configure(routes -> routes
+                .add(new TaskResource(taskFactory, taskManager,
+                        new PropertiesProvider(Map.of("mode", Mode.SERVER.name(), "defaultProject", "default-p")),
+                        batchSearchRepository, taskFinder, TaskPolicyChecker.ALLOW_ALL, new TaskSpecRegistry()))
+                .filter((uri, context, next) -> {
+                    context.setCurrentUser(new ScopedUser(cecile, List.of("p1")));
+                    return next.get();
+                }));
+
+        put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("key", "val")))
+                .should().respond(403);
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_task_without_project_in_local_mode_returns_201() throws Exception {
+        put("/api/task/python_id?group=Python", taskJson("python_id", "my.python.task", Map.of("key", "val")))
+                .should().respond(201);
+    }
+
+    @Test
+    public void test_create_spec_task_stores_prepared_args_and_group() throws Exception {
+        configureWithSpec(TaskPolicyChecker.ALLOW_ALL);
+
+        put("/api/task/test.spec-1", specTaskJson("test.spec-1", Map.of("project", "local-datashare", "lang", "en")))
+                .should().respond(201);
+
+        assertThat(taskManager.getTask("test.spec-1").args).includes(entry("prepared", true));
+        assertThat(taskRepository.getTaskGroup("test.spec-1")).isEqualTo(new Group("Python"));
+    }
+
+    @Test
+    public void test_create_spec_task_drops_the_user_sent_by_the_client() throws Exception {
+        configureWithSpec(TaskPolicyChecker.ALLOW_ALL);
+
+        put("/api/task/test.spec-1", specTaskJson("test.spec-1",
+                Map.of("project", "local-datashare", "lang", "en", "user", Map.of("id", "mallory"))))
+                .should().respond(201);
+
+        assertThat(taskManager.getTask("test.spec-1").getUser()).isEqualTo(local());
+    }
+
+    @Test
+    public void test_create_spec_task_with_invalid_args_returns_400() throws Exception {
+        configureWithSpec(TaskPolicyChecker.ALLOW_ALL);
+
+        put("/api/task/test.spec-1", specTaskJson("test.spec-1", Map.of("project", "local-datashare")))
+                .should().respond(400).contain("missing lang");
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_spec_task_with_wrong_id_prefix_returns_400() throws Exception {
+        configureWithSpec(TaskPolicyChecker.ALLOW_ALL);
+
+        put("/api/task/other-1", specTaskJson("other-1", Map.of("project", "local-datashare", "lang", "en")))
+                .should().respond(400).contain("task id should start with test.spec-");
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_spec_task_without_project_returns_400() throws Exception {
+        configureWithSpec(TaskPolicyChecker.ALLOW_ALL);
+
+        put("/api/task/test.spec-1", specTaskJson("test.spec-1", Map.of("lang", "en")))
+                .should().respond(400);
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_spec_task_checks_role_before_args() throws Exception {
+        configureWithSpec(mock(TaskPolicyChecker.class));
+
+        put("/api/task/test.spec-1", specTaskJson("test.spec-1", Map.of("project", "local-datashare")))
+                .should().respond(403);
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_spec_task_twice_returns_200_and_one_task() throws Exception {
+        TaskRepositoryMemory strictRepository = new TaskRepositoryMemory() {
+            @Override
+            public <V extends java.io.Serializable> void insert(Task<V> task, Group group) throws IOException {
+                if (containsKey(task.id)) {
+                    throw new TaskAlreadyExists(task.id);
+                }
+                super.insert(task, group);
+            }
+        };
+        TaskManagerMemory strictManager = new TaskManagerMemory(taskFactory, strictRepository,
+                new PropertiesProvider(Map.of(TASK_MANAGER_POLLING_INTERVAL_OPT, "500")), new CountDownLatch(1));
+        configureWithSpec(TaskPolicyChecker.ALLOW_ALL, strictManager);
+        String body = specTaskJson("test.spec-1", Map.of("project", "local-datashare", "lang", "en"));
+
+        put("/api/task/test.spec-1", body).should().respond(201);
+        put("/api/task/test.spec-1", body).should().respond(200);
+
+        assertThat(strictManager.getTasks().toList()).hasSize(1);
+        strictManager.stopTasks(new TaskFilters());
+        strictManager.awaitTermination(2, SECONDS);
     }
 
     @Test
