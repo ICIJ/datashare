@@ -13,7 +13,6 @@ jobs:
     steps:
       - uses: actions/stale@v9
         with:
-          debug-only: true
           # Never mark issues as stale automatically. We add the label by hand
           days-before-issue-stale: -1
           # Close issues 40 days after they were marked stale
