@@ -205,10 +205,9 @@ public class TaskResource {
         if (spec.isPresent()) {
             return createSpecTask(spec.get(), request, args, taskGroup, context);
         }
-        for (String key : List.of(DEFAULT_PROJECT_OPT, "project")) {
-            if (args.containsKey(key) && !(args.get(key) instanceof String value && !value.isBlank())) {
-                return new JsonPayload(400, new ErrorResponse(key + " should be a project name"));
-            }
+        Optional<String> invalidProjectKey = invalidProjectKey(args);
+        if (invalidProjectKey.isPresent()) {
+            return new JsonPayload(400, new ErrorResponse(invalidProjectKey.get() + " should be a project name"));
         }
         Task<Serializable> task = new Task<>(request.id(), request.name(), taskUser(context), args);
         List<String> projectIds = TaskFinder.projectIdsOf(task);
@@ -252,11 +251,28 @@ public class TaskResource {
         }
         Group group = spec.group().map(Group::new).orElse(queryGroup);
         Task<Serializable> task = new Task<>(request.id(), request.name(), taskUser(context), new HashMap<>(prepared));
+        Optional<String> invalidProjectKey = invalidProjectKey(task.args);
+        if (invalidProjectKey.isPresent()) {
+            return new JsonPayload(400, new ErrorResponse(invalidProjectKey.get() + " should be a project name"));
+        }
+        List<String> storedProjectIds = TaskFinder.projectIdsOf(task);
+        if (storedProjectIds.isEmpty() || !projectIds.containsAll(storedProjectIds)) {
+            return new JsonPayload(400, new ErrorResponse("task args should only name the projects of the task"));
+        }
         try {
             return new JsonPayload(201, new TaskResponse(notFoundIfUnknown(() -> taskManager.startTask(task, group))));
         } catch (TaskAlreadyExists e) {
             return new JsonPayload(200);
         }
+    }
+
+    private static Optional<String> invalidProjectKey(Map<String, ?> args) {
+        return Stream.of(DEFAULT_PROJECT_OPT, "project").filter(key -> args.containsKey(key))
+                     .filter(key -> !isProjectName(args.get(key))).findFirst();
+    }
+
+    private static boolean isProjectName(Object value) {
+        return value instanceof String name && !name.isBlank();
     }
 
     @Operation(description = "Gets task result with its id")

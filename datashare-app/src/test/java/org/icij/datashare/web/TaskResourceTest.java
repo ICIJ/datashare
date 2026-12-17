@@ -1178,6 +1178,9 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
                 }
                 Map<String, Object> prepared = new HashMap<>(args);
                 prepared.put("prepared", true);
+                if (args.containsKey("dropProject")) {
+                    prepared.remove("project");
+                }
                 return prepared;
             }
         });
@@ -1576,6 +1579,36 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
         put("/api/task/test.spec-1", specTaskJson("test.spec-1", Map.of("lang", "en")))
                 .should().respond(400);
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_spec_task_storing_another_project_returns_400() throws Exception {
+        configureWithSpec(TaskPolicyChecker.ALLOW_ALL);
+
+        put("/api/task/test.spec-1", specTaskJson("test.spec-1",
+                Map.of("project", "local-datashare", "defaultProject", "secret", "lang", "en")))
+                .should().respond(400).contain("task args should only name the projects of the task");
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_spec_task_storing_a_list_project_returns_400() throws Exception {
+        configureWithSpec(TaskPolicyChecker.ALLOW_ALL);
+
+        put("/api/task/test.spec-1", specTaskJson("test.spec-1",
+                Map.of("project", "local-datashare", "defaultProject", List.of("secret"), "lang", "en")))
+                .should().respond(400).contain("defaultProject should be a project name");
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_spec_task_storing_no_project_returns_400() throws Exception {
+        configureWithSpec(TaskPolicyChecker.ALLOW_ALL);
+
+        put("/api/task/test.spec-1", specTaskJson("test.spec-1",
+                Map.of("project", "local-datashare", "lang", "en", "dropProject", true)))
+                .should().respond(400).contain("task args should only name the projects of the task");
         assertThat(taskManager.getTasks().toList()).isEmpty();
     }
 
