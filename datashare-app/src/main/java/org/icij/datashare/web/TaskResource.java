@@ -205,6 +205,11 @@ public class TaskResource {
         if (spec.isPresent()) {
             return createSpecTask(spec.get(), request, args, taskGroup, context);
         }
+        for (String key : List.of(DEFAULT_PROJECT_OPT, "project")) {
+            if (args.containsKey(key) && !(args.get(key) instanceof String value && !value.isBlank())) {
+                return new JsonPayload(400, new ErrorResponse(key + " should be a project name"));
+            }
+        }
         Task<Serializable> task = new Task<>(request.id(), request.name(), taskUser(context), args);
         List<String> projectIds = TaskFinder.projectIdsOf(task);
         if (Mode.SERVER.name().equals(propertiesProvider.get("mode").orElse(null)) && projectIds.isEmpty()) {

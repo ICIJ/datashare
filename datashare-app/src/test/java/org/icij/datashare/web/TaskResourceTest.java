@@ -1439,6 +1439,37 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     }
 
     @Test
+    public void test_create_task_with_list_project_in_server_mode_returns_400() throws Exception {
+        authorizer = new Authorizer(adapter);
+        DatashareUser john = new DatashareUser("john");
+        authorizer.addRoleForUserInProject(john, Role.PROJECT_MEMBER, Domain.DEFAULT, project("default-p"));
+        configureServerMode(new TaskPolicyAnnotation(authorizer, taskManager), DatashareUser.users("john"));
+
+        put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("project", List.of("secret"))))
+                .withPreemptiveAuthentication("john", "").should().respond(400).contain("project should be a project name");
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_task_with_object_project_in_server_mode_returns_400() throws Exception {
+        authorizer = new Authorizer(adapter);
+        DatashareUser john = new DatashareUser("john");
+        authorizer.addRoleForUserInProject(john, Role.PROJECT_MEMBER, Domain.DEFAULT, project("default-p"));
+        configureServerMode(new TaskPolicyAnnotation(authorizer, taskManager), DatashareUser.users("john"));
+
+        put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("project", Map.of("id", "secret"))))
+                .withPreemptiveAuthentication("john", "").should().respond(400);
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
+    public void test_create_task_with_blank_default_project_returns_400() throws Exception {
+        put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("defaultProject", " ")))
+                .should().respond(400).contain("defaultProject should be a project name");
+        assertThat(taskManager.getTasks().toList()).isEmpty();
+    }
+
+    @Test
     public void test_create_task_requires_role_on_project_and_default_project() throws Exception {
         authorizer = new Authorizer(adapter);
         DatashareUser john = new DatashareUser("john");
