@@ -1449,7 +1449,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
         configureServerMode(new TaskPolicyAnnotation(authorizer, taskManager), DatashareUser.users("john"));
 
         put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("project", List.of("secret"))))
-                .withPreemptiveAuthentication("john", "").should().respond(400).contain("project should be a project name");
+                .withPreemptiveAuthentication("john", "").should().respond(400).contain("task args project should be a project name");
         assertThat(taskManager.getTasks().toList()).isEmpty();
     }
 
@@ -1468,7 +1468,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
     @Test
     public void test_create_task_with_blank_default_project_returns_400() throws Exception {
         put("/api/task/python_id", taskJson("python_id", "my.python.task", Map.of("defaultProject", " ")))
-                .should().respond(400).contain("defaultProject should be a project name");
+                .should().respond(400).contain("task args defaultProject should be a project name");
         assertThat(taskManager.getTasks().toList()).isEmpty();
     }
 
@@ -1588,7 +1588,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
         put("/api/task/test.spec-1", specTaskJson("test.spec-1",
                 Map.of("project", "local-datashare", "defaultProject", "secret", "lang", "en")))
-                .should().respond(400).contain("task args should only name the projects of the task");
+                .should().respond(400).contain("task args should only name the projects [local-datashare], got [secret, local-datashare]");
         assertThat(taskManager.getTasks().toList()).isEmpty();
     }
 
@@ -1598,7 +1598,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
         put("/api/task/test.spec-1", specTaskJson("test.spec-1",
                 Map.of("project", "local-datashare", "defaultProject", List.of("secret"), "lang", "en")))
-                .should().respond(400).contain("defaultProject should be a project name");
+                .should().respond(400).contain("task args defaultProject should be a project name");
         assertThat(taskManager.getTasks().toList()).isEmpty();
     }
 
@@ -1608,7 +1608,7 @@ public class TaskResourceTest extends AbstractProdWebServerTest {
 
         put("/api/task/test.spec-1", specTaskJson("test.spec-1",
                 Map.of("project", "local-datashare", "lang", "en", "dropProject", true)))
-                .should().respond(400).contain("task args should only name the projects of the task");
+                .should().respond(400).contain("task args should only name the projects [local-datashare], got []");
         assertThat(taskManager.getTasks().toList()).isEmpty();
     }
 

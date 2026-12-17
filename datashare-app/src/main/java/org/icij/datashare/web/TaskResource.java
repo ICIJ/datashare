@@ -207,7 +207,7 @@ public class TaskResource {
         }
         Optional<String> invalidProjectKey = invalidProjectKey(args);
         if (invalidProjectKey.isPresent()) {
-            return new JsonPayload(400, new ErrorResponse(invalidProjectKey.get() + " should be a project name"));
+            return new JsonPayload(400, new ErrorResponse(notAProjectName(invalidProjectKey.get())));
         }
         Task<Serializable> task = new Task<>(request.id(), request.name(), taskUser(context), args);
         List<String> projectIds = TaskFinder.projectIdsOf(task);
@@ -253,11 +253,12 @@ public class TaskResource {
         Task<Serializable> task = new Task<>(request.id(), request.name(), taskUser(context), new HashMap<>(prepared));
         Optional<String> invalidProjectKey = invalidProjectKey(task.args);
         if (invalidProjectKey.isPresent()) {
-            return new JsonPayload(400, new ErrorResponse(invalidProjectKey.get() + " should be a project name"));
+            return new JsonPayload(400, new ErrorResponse(notAProjectName(invalidProjectKey.get())));
         }
         List<String> storedProjectIds = TaskFinder.projectIdsOf(task);
         if (storedProjectIds.isEmpty() || !projectIds.containsAll(storedProjectIds)) {
-            return new JsonPayload(400, new ErrorResponse("task args should only name the projects of the task"));
+            return new JsonPayload(400, new ErrorResponse(
+                    "task args should only name the projects %s, got %s".formatted(projectIds, storedProjectIds)));
         }
         try {
             return new JsonPayload(201, new TaskResponse(notFoundIfUnknown(() -> taskManager.startTask(task, group))));
@@ -269,6 +270,10 @@ public class TaskResource {
     private static Optional<String> invalidProjectKey(Map<String, ?> args) {
         return Stream.of(DEFAULT_PROJECT_OPT, "project").filter(key -> args.containsKey(key))
                      .filter(key -> !isProjectName(args.get(key))).findFirst();
+    }
+
+    private static String notAProjectName(String key) {
+        return "task args %s should be a project name".formatted(key);
     }
 
     private static boolean isProjectName(Object value) {
