@@ -24,8 +24,7 @@ import java.util.stream.Stream;
  *  index is a disposable projection and this is the only thing that writes it. */
 public class EntitiesIndexRebuilder {
     private static final int CHUNK_SIZE = 1_000;
-    // stays under both index.max_terms_count (65,536) and index.max_result_window (10,000),
-    // so one search returns every hit of a batch
+    // stays under index.max_result_window (10,000), so one search returns every hit of a batch
     private static final int DOCUMENT_BATCH_SIZE = 10_000;
     // half of Elasticsearch's default http.max_content_length (100mb), leaving room for the bulk action lines
     static final long BULK_BYTES = 50L * 1024 * 1024;
