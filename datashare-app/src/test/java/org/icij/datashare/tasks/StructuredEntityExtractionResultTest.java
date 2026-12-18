@@ -21,6 +21,17 @@ public class StructuredEntityExtractionResultTest {
     }
 
     @Test
+    public void test_reads_a_result_stored_before_clashing_existed() throws Exception {
+        String json = """
+                {"@type":"org.icij.datashare.tasks.StructuredEntityExtractionResult",
+                 "rows":3,"retracted":0,"written":5,"indexed":2,"skipped":{}}""";
+
+        StructuredEntityExtractionResult result = JsonObjectMapper.readValue(json, StructuredEntityExtractionResult.class);
+
+        assertThat(result.clashing()).isEmpty();
+    }
+
+    @Test
     public void test_is_a_registered_task_result_subtype() {
         assertThat(java.util.Arrays.stream(TaskResultSubtypes.values())
                                    .anyMatch(subtype -> subtype.getType() == StructuredEntityExtractionResult.class))
