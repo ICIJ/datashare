@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import java.util.Collection;
 import java.util.Date;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -33,7 +34,11 @@ public record SourceDocuments(Set<String> path, Set<String> dirname, Set<String>
         if (metadata == null) {
             return null;
         }
-        return Objects.toString(metadata.get(CREATION_DATE), null);
+        Object value = metadata.get(CREATION_DATE);
+        if (value instanceof List<?> values) {
+            value = values.isEmpty() ? null : values.get(0);
+        }
+        return Objects.toString(value, null);
     }
 
     private static <T> Set<T> distinct(Collection<Document> documents, Function<Document, T> value) {
