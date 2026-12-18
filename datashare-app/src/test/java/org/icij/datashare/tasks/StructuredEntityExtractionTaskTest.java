@@ -234,10 +234,10 @@ public class StructuredEntityExtractionTaskTest {
         // task can still observe before it drops and refills the project's entities index.
         InMemoryStatementRepository cancelling = new InMemoryStatementRepository() {
             @Override
-            public Replaced replace(String projectId, String runId, String documentId, String sheet,
-                                    Stream<Statement> rows, boolean verbatimIds, Runnable beforeCommit) {
+            public Replaced replace(String projectId, String runId, String userId, String documentId,
+                                    String sheet, Stream<Statement> rows, boolean verbatimIds, Runnable beforeCommit) {
                 running.get().cancel(false);
-                return super.replace(projectId, runId, documentId, sheet, rows, verbatimIds, beforeCommit);
+                return super.replace(projectId, runId, userId, documentId, sheet, rows, verbatimIds, beforeCommit);
             }
         };
         running.set(task("m1", cancelling));
@@ -257,9 +257,9 @@ public class StructuredEntityExtractionTaskTest {
         AtomicReference<StructuredEntityExtractionTask> running = new AtomicReference<>();
         InMemoryStatementRepository cancelling = new InMemoryStatementRepository() {
             @Override
-            public Replaced replace(String projectId, String runId, String documentId, String sheet,
-                                    Stream<Statement> rows, boolean verbatimIds, Runnable beforeCommit) {
-                return super.replace(projectId, runId, documentId, sheet,
+            public Replaced replace(String projectId, String runId, String userId, String documentId,
+                                    String sheet, Stream<Statement> rows, boolean verbatimIds, Runnable beforeCommit) {
+                return super.replace(projectId, runId, userId, documentId, sheet,
                                      rows.peek(statement -> running.get().cancel(false)), verbatimIds,
                                      beforeCommit);
             }
@@ -396,10 +396,10 @@ public class StructuredEntityExtractionTaskTest {
         AtomicBoolean replaced = new AtomicBoolean();
         InMemoryStatementRepository watching = new InMemoryStatementRepository() {
             @Override
-            public Replaced replace(String projectId, String runId, String documentId, String sheet,
-                                    Stream<Statement> rows, boolean verbatimIds, Runnable beforeCommit) {
+            public Replaced replace(String projectId, String runId, String userId, String documentId,
+                                    String sheet, Stream<Statement> rows, boolean verbatimIds, Runnable beforeCommit) {
                 replaced.set(true);
-                return super.replace(projectId, runId, documentId, sheet, rows, verbatimIds, beforeCommit);
+                return super.replace(projectId, runId, userId, documentId, sheet, rows, verbatimIds, beforeCommit);
             }
         };
 

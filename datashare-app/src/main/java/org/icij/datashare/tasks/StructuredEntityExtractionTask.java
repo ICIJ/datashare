@@ -124,8 +124,8 @@ public class StructuredEntityExtractionTask extends DefaultTask<StructuredEntity
             // The builder's sheet, not the reader's: the builder cleans it and every statement's
             // provenance carries the cleaned one, so a retraction keyed on the raw name would name a
             // sheet nothing was written under.
-            replaced = statements.replace(projectId, taskView.getId(), mapping.documentId(), builder.sheet(), written,
-                                          builder.identifiesVerbatim(), requireColumnsSeen);
+            replaced = statements.replace(projectId, taskView.getId(), null, mapping.documentId(), builder.sheet(),
+                                          written, builder.identifiesVerbatim(), requireColumnsSeen);
         }
         if (!builder.unmatchedFilters().isEmpty()) {
             logger.warn("mapping '{}': no row matched the filters of {}, so they hold nothing from this document now",
