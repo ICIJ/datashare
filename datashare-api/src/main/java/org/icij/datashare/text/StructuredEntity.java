@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import org.icij.datashare.Entity;
 import org.icij.datashare.model.ModelEntity;
 import org.icij.datashare.text.indexing.IndexType;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,7 +15,7 @@ import java.util.Set;
  *  and the model's type is {@code entityType}, since the indexer stamps every document's {@code type}
  *  field with its kind ("StructuredEntity"). */
 @IndexType("StructuredEntity")
-public record StructuredEntity(String entityId, String model, String entityType, Set<String> modelVersions, Set<String> documentIds, Map<String, List<String>> properties)
+public record StructuredEntity(String entityId, String model, String entityType, Set<String> modelVersions, Set<String> documentIds, Map<String, List<String>> properties, Date createdAt, Set<String> creators)
         implements Entity {
     /** Not the colon {@link org.icij.datashare.model.Statement#qualifiedProperty()} stores: a colon is
      *  the field/value delimiter of elasticsearch's query_string, so "properties.ftm:name:Jane" is a
@@ -35,7 +36,7 @@ public record StructuredEntity(String entityId, String model, String entityType,
         entity.properties()
               .forEach((property, values) -> namespaced.put(entity.model() + NAMESPACE_SEPARATOR + property, values));
         return new StructuredEntity(entity.id(), entity.model(), entity.type(), entity.modelVersions(),
-                                    entity.documentIds(), namespaced);
+                                    entity.documentIds(), namespaced, entity.createdAt(), entity.creators());
     }
 
     /** The document id, which the entity id alone cannot be: the statement store emits one entity per
