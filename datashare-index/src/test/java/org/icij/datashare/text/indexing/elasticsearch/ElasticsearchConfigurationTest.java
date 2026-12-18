@@ -3,6 +3,7 @@ package org.icij.datashare.text.indexing.elasticsearch;
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.transport.rest_client.RestClientTransport;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpServer;
 import org.apache.http.util.EntityUtils;
@@ -141,9 +142,22 @@ public class ElasticsearchConfigurationTest {
         assertThat(linux.at("/settings/analysis/tokenizer/path_tokenizer/delimiter").asText()).isEqualTo("/");
         assertThat(windows.at("/settings/analysis/tokenizer/path_tokenizer/delimiter").asText()).isEqualTo("\\");
         assertThat(windows.at("/settings/analysis/tokenizer/path_tokenizer/replacement").asText()).isEqualTo("\\");
-        String windowsFolding = windows.at("/settings/analysis/analyzer/folding").toString();
-        String linuxFolding = linux.at("/settings/analysis/analyzer/folding").toString();
-        assertThat(windowsFolding).isEqualTo(linuxFolding);
+    }
+
+    @Test
+    public void test_the_windows_entities_settings_differ_from_linux_only_by_the_path_tokenizer() throws Exception {
+        JsonNode linux = entitiesBody(ElasticsearchConfiguration.ENTITIES_SETTINGS_RESOURCE_NAME);
+        JsonNode windows = entitiesBody(ElasticsearchConfiguration.ENTITIES_SETTINGS_RESOURCE_NAME_WINDOWS);
+
+        withoutPathTokenizer(linux);
+        withoutPathTokenizer(windows);
+
+        assertThat(windows.toString()).isEqualTo(linux.toString());
+    }
+
+    private static void withoutPathTokenizer(JsonNode body) {
+        ObjectNode tokenizers = (ObjectNode) body.at("/settings/analysis/tokenizer");
+        tokenizers.remove("path_tokenizer");
     }
 
     private static JsonNode entitiesBody(String settingsResource) throws Exception {
