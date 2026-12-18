@@ -380,8 +380,8 @@ public class JooqStatementRepository implements StatementRepository {
             if (!hasNext()) {
                 throw new NoSuchElementException();
             }
-            // The versions the group was written under are collected as it is folded, and read once
-            // the fold is over, so a group is still never held whole to be counted.
+            // The versions, write dates and users the group was written under are collected as it is
+            // folded, and read once the fold is over, so a group is still never held whole to be counted.
             Set<String> modelVersions = new TreeSet<>();
             SortedSet<Date> writtenAt = new TreeSet<>();
             Set<String> userIds = new TreeSet<>();
