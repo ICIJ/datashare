@@ -15,6 +15,7 @@ import org.junit.Test;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -192,8 +193,49 @@ public class EntitiesIndexRebuilderTest {
         assertThat(search("{\"query\":{\"query_string\":{\"query\":\"doc-1\"}}}")).contains("person-1");
     }
 
+    @Test
+    public void test_the_rebuilt_entities_sort_by_creation_date() throws Exception {
+        statements.entities.add(written("person-new", new Date(2_000_000L), "alice"));
+        statements.entities.add(written("person-old", new Date(1_000_000L), "alice"));
+        rebuilder.rebuild("prj");
+
+        String sorted = search("{\"query\":{\"match_all\":{}},\"sort\":[{\"createdAt\":\"asc\"}]}");
+
+        assertThat(sorted.indexOf("person-old")).isGreaterThan(-1);
+        assertThat(sorted.indexOf("person-old")).isLessThan(sorted.indexOf("person-new"));
+    }
+
+    @Test
+    public void test_the_rebuilt_entity_is_searchable_by_creator() throws Exception {
+        statements.entities.add(written("person-1", new Date(1_000_000L), "alice", "bob"));
+        statements.entities.add(written("person-2", new Date(1_000_000L), "carol"));
+        rebuilder.rebuild("prj");
+
+        String found = search("{\"query\":{\"term\":{\"creators\":\"bob\"}}}");
+
+        assertThat(found).contains("person-1");
+        assertThat(found).doesNotContain("person-2");
+    }
+
+    @Test
+    public void test_an_entity_without_creation_date_is_still_indexed_and_sorted_last() throws Exception {
+        statements.entities.add(entity("person-undated", "Jane Doe"));
+        statements.entities.add(written("person-dated", new Date(1_000_000L)));
+
+        assertThat(rebuilder.rebuild("prj")).isEqualTo(2);
+
+        String sorted = search("{\"query\":{\"match_all\":{}},\"sort\":[{\"createdAt\":\"asc\"}]}");
+        assertThat(sorted.indexOf("person-dated")).isGreaterThan(-1);
+        assertThat(sorted.indexOf("person-dated")).isLessThan(sorted.indexOf("person-undated"));
+    }
+
     private String search(String query) throws IOException {
         return indexer.executeRaw("POST", Project.entitiesIndex("prj") + "/_search", query);
+    }
+
+    private static ModelEntity written(String id, Date createdAt, String... creators) {
+        return new ModelEntity("ftm", id, "Person", Set.of("4.10.2"), Set.of("doc-1"), Map.of("name", List.of(id)),
+                               createdAt, Set.of(creators));
     }
 
     private static ModelEntity bareKeyed(String id, String property, String value) {
