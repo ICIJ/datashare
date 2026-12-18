@@ -144,6 +144,12 @@ public class ElasticsearchConfiguration {
         return createIndex(client, indexName, MAPPING_RESOURCE_NAME, settingsResource);
     }
 
+    public static boolean createEntitiesIndex(ElasticsearchClient client, String indexName) {
+        String settingsResource =
+                IS_OS_WINDOWS ? ENTITIES_SETTINGS_RESOURCE_NAME_WINDOWS : ENTITIES_SETTINGS_RESOURCE_NAME;
+        return createIndex(client, indexName, ENTITIES_MAPPING_RESOURCE_NAME, settingsResource);
+    }
+
     public static boolean createIndex(ElasticsearchClient client, String indexName, String mappingsResource,
                                       String settingsResource) {
         ExistsRequest existsRequest = ExistsRequest.of(er -> er.index(indexName));
