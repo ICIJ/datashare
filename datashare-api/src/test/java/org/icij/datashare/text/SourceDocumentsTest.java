@@ -39,13 +39,15 @@ public class SourceDocumentsTest {
     }
 
     @Test
-    public void test_a_list_valued_creation_date_folds_to_its_first_value() {
+    public void test_a_list_valued_creation_date_folds_every_value() {
+        List<String> dates = List.of("2019-05-03T12:00:00Z", "2019-06-04T13:00:00Z");
         Document listed = createDoc("doc-3").with(Path.of("/data/leak/c.pdf"))
-                .with(Map.of("tika_metadata_dcterms_created", List.of("2019-05-03T12:00:00Z"))).build();
+                .with(Map.of("tika_metadata_dcterms_created", dates)).build();
 
         SourceDocuments folded = SourceDocuments.of(List.of(listed));
 
-        assertThat(folded.metadata().get("tika_metadata_dcterms_created")).containsOnly("2019-05-03T12:00:00Z");
+        assertThat(folded.metadata().get("tika_metadata_dcterms_created"))
+                .containsOnly("2019-05-03T12:00:00Z", "2019-06-04T13:00:00Z");
     }
 
     @Test
