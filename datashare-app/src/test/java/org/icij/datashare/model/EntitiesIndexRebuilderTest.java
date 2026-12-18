@@ -8,6 +8,7 @@ import org.icij.datashare.test.ElasticsearchRule;
 import org.icij.datashare.text.Project;
 import org.icij.datashare.text.indexing.Indexer;
 import org.icij.datashare.text.indexing.elasticsearch.ElasticsearchIndexer;
+import org.icij.datashare.user.User;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.ClassRule;
@@ -266,7 +267,7 @@ public class EntitiesIndexRebuilderTest {
         }
 
         @Override
-        public Replaced replace(String projectId, String runId, String userId, String documentId, String sheet,
+        public Replaced replace(String projectId, String runId, User user, String documentId, String sheet,
                                 Stream<Statement> statements, boolean verbatimIds,
                                 Runnable beforeCommit) {
             throw new UnsupportedOperationException();

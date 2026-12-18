@@ -7,6 +7,7 @@ import org.icij.datashare.model.Statement;
 import org.icij.datashare.model.StatementRepository;
 import org.icij.datashare.model.TargetModelRegistry;
 import org.icij.datashare.time.DatashareTime;
+import org.icij.datashare.user.User;
 import org.jooq.BatchBindStep;
 import org.jooq.Condition;
 import org.jooq.Cursor;
@@ -74,10 +75,10 @@ public class JooqStatementRepository implements StatementRepository {
     }
 
     @Override
-    public Replaced replace(String projectId, String runId, String userId, String documentId, String sheet,
+    public Replaced replace(String projectId, String runId, User user, String documentId, String sheet,
                             Stream<Statement> statements, boolean verbatimIds, Runnable beforeCommit) {
         String section = Statement.Provenance.sheetOrEmpty(sheet);
-        Write write = new Write(projectId, runId, userId, now());
+        Write write = new Write(projectId, runId, user.id, now());
         Stream<Statement> checked = statements.peek(statement -> requireWrittenBy(statement, documentId, section));
         ToIntFunction<DSLContext> retract = transaction -> deleteBySheet(transaction, projectId, documentId, section);
         // One transaction around every chunk: a run that fails or is cancelled part way rolls the
