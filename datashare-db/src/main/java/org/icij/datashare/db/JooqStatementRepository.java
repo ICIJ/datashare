@@ -174,6 +174,7 @@ public class JooqStatementRepository implements StatementRepository {
                       // The one content column outside the id hash, so a conflict does not imply it matches.
                       .set(STATEMENT.ORIGINAL_VALUE, DSL.excluded(STATEMENT.ORIGINAL_VALUE))
                       .set(STATEMENT.WRITTEN_AT, DSL.excluded(STATEMENT.WRITTEN_AT))
+                      .set(STATEMENT.USER_ID, DSL.excluded(STATEMENT.USER_ID))
                       .where(STATEMENT.MODEL_VERSION.ne(DSL.excluded(STATEMENT.MODEL_VERSION))
                                                     .or(STATEMENT.ORIGINAL_VALUE.isDistinctFrom(
                                                             DSL.excluded(STATEMENT.ORIGINAL_VALUE)))));
