@@ -40,7 +40,7 @@ public class InMemoryStatementRepository implements StatementRepository {
     }
 
     @Override
-    public Replaced replace(String projectId, String runId, String documentId, String sheet,
+    public Replaced replace(String projectId, String runId, String userId, String documentId, String sheet,
                             Stream<Statement> statements, boolean verbatimIds,
                             Runnable beforeCommit) {
         String section = Statement.Provenance.sheetOrEmpty(sheet);

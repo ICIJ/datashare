@@ -1,0 +1,10 @@
+databaseChangeLog:
+  - changeSet:
+      id: 101
+      author: pirhoo
+      changes:
+        - addColumn:
+            tableName: statement
+            column:
+              name: user_id
+              type: varchar(96)
