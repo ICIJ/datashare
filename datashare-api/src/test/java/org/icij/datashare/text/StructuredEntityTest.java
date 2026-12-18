@@ -4,6 +4,7 @@ import org.icij.datashare.json.JsonObjectMapper;
 import org.icij.datashare.model.ModelEntity;
 import org.junit.Test;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -14,6 +15,9 @@ public class StructuredEntityTest {
     private final ModelEntity bareKeyedSource = new ModelEntity("ftm", "person-1", "Person",
             Set.of("4.10.2"), Set.of("doc-1", "doc-2"),
             Map.of("name", List.of("Jane Doe", "J. Doe"), "birthDate", List.of("1980-04-02")));
+
+    private final ModelEntity datedSource = new ModelEntity("ftm", "person-1", "Person", Set.of("4.10.2"),
+            Set.of("doc-1"), Map.of("name", List.of("Jane Doe")), new Date(1_594_210_394_000L), Set.of("bob", "alice"));
 
     @Test
     public void test_projects_every_field_of_the_model_entity() {
@@ -52,5 +56,28 @@ public class StructuredEntityTest {
         StructuredEntity read = JsonObjectMapper.getObject(json, StructuredEntity.class);
 
         assertThat(read).isEqualTo(StructuredEntity.from(bareKeyedSource));
+    }
+
+    @Test
+    public void test_projects_the_creation_date_and_the_creators() {
+        StructuredEntity entity = StructuredEntity.from(datedSource);
+
+        assertThat(entity.createdAt()).isEqualTo(new Date(1_594_210_394_000L));
+        assertThat(entity.creators()).containsOnly("alice", "bob");
+    }
+
+    @Test
+    public void test_serializes_the_creation_date_as_epoch_milliseconds() {
+        Map<String, Object> json = JsonObjectMapper.getJson(StructuredEntity.from(datedSource));
+
+        assertThat(json.get("createdAt")).isEqualTo(1_594_210_394_000L);
+        assertThat(json.get("creators")).isEqualTo(List.of("alice", "bob"));
+    }
+
+    @Test
+    public void test_reads_back_a_dated_document() {
+        Map<String, Object> json = JsonObjectMapper.getJson(StructuredEntity.from(datedSource));
+
+        assertThat(JsonObjectMapper.getObject(json, StructuredEntity.class)).isEqualTo(StructuredEntity.from(datedSource));
     }
 }
