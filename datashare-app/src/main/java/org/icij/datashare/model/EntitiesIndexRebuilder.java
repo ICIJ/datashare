@@ -27,21 +27,25 @@ public class EntitiesIndexRebuilder {
     // stays under both index.max_terms_count (65,536) and index.max_result_window (10,000),
     // so one search returns every hit of a batch
     private static final int DOCUMENT_BATCH_SIZE = 10_000;
+    // half of Elasticsearch's default http.max_content_length (100mb), leaving room for the bulk action lines
+    static final long BULK_BYTES = 50L * 1024 * 1024;
     private static final String[] SOURCE_FIELDS =
             {"path", "contentType", "language", "extractionLevel", "extractionDate",
                     "metadata.tika_metadata_dcterms_created"};
     private final Indexer indexer;
     private final StatementRepository statements;
     private final int documentBatchSize;
+    private final long bulkBytes;
 
     public EntitiesIndexRebuilder(Indexer indexer, StatementRepository statements) {
-        this(indexer, statements, DOCUMENT_BATCH_SIZE);
+        this(indexer, statements, DOCUMENT_BATCH_SIZE, BULK_BYTES);
     }
 
-    EntitiesIndexRebuilder(Indexer indexer, StatementRepository statements, int documentBatchSize) {
+    EntitiesIndexRebuilder(Indexer indexer, StatementRepository statements, int documentBatchSize, long bulkBytes) {
         this.indexer = indexer;
         this.statements = statements;
         this.documentBatchSize = documentBatchSize;
+        this.bulkBytes = bulkBytes;
     }
 
     /** Drops the index and refills it, so an entity that left the store leaves the index too, and
@@ -77,21 +81,43 @@ public class EntitiesIndexRebuilder {
                 models.add(entities.next());
             }
             Map<String, Document> documents = hasDocuments ? fetchDocuments(projectId, models) : Map.of();
-            List<StructuredEntity> chunk = new ArrayList<>(models.size());
+            List<StructuredEntity> chunk = new ArrayList<>();
+            long chunkBytes = 0;
             for (ModelEntity model : models) {
-                chunk.add(withSourceDocuments(model, documents));
-            }
-            try {
-                if (!indexer.bulkAdd(indexName, chunk)) {
-                    throw new UncheckedIOException(new IOException(
-                            "bulk add rejected in " + indexName + " for a chunk of " + chunk.size() + " entities"));
+                StructuredEntity entity = withSourceDocuments(model, documents);
+                int entityBytes = sizeOf(entity);
+                if (!chunk.isEmpty() && chunkBytes + entityBytes > bulkBytes) {
+                    written += bulkAdd(indexName, chunk);
+                    chunk = new ArrayList<>();
+                    chunkBytes = 0;
                 }
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
+                chunk.add(entity);
+                chunkBytes += entityBytes;
             }
-            written += chunk.size();
+            written += bulkAdd(indexName, chunk);
         }
         return written;
+    }
+
+    private int bulkAdd(String indexName, List<StructuredEntity> chunk) {
+        try {
+            if (!indexer.bulkAdd(indexName, chunk)) {
+                String message = "bulk add rejected in " + indexName + " for a chunk of " + chunk.size() + " entities";
+                throw new UncheckedIOException(new IOException(message));
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return chunk.size();
+    }
+
+    private static int sizeOf(StructuredEntity entity) {
+        try {
+            byte[] json = JsonObjectMapper.getMapper().writeValueAsBytes(entity);
+            return json.length;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static StructuredEntity withSourceDocuments(ModelEntity model, Map<String, Document> documents) {
