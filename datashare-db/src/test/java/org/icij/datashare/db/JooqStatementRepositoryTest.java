@@ -11,6 +11,7 @@ import org.icij.datashare.tabular.RowSourceOptions;
 import org.icij.datashare.tabular.StatementBuilder;
 import org.icij.datashare.test.DatashareTimeRule;
 import org.icij.datashare.time.DatashareTime;
+import org.icij.datashare.user.User;
 import org.jooq.SQLDialect;
 import org.jooq.exception.DataAccessException;
 import org.junit.Rule;
@@ -40,6 +41,7 @@ import java.util.stream.Stream;
 import static java.util.Arrays.asList;
 import static org.fest.assertions.Assertions.assertThat;
 import static org.icij.datashare.db.Tables.STATEMENT;
+import static org.icij.datashare.user.User.nullUser;
 import static org.junit.Assert.assertThrows;
 
 @RunWith(Parameterized.class)
@@ -58,7 +60,7 @@ public class JooqStatementRepositoryTest {
     }
 
     private void replaceAs(String userId, String sheet, Statement... statements) {
-        repository.replace("prj", "run-" + userId, userId, "doc-1", sheet, Stream.of(statements), false, () -> {});
+        repository.replace("prj", "run-" + userId, new User(userId), "doc-1", sheet, Stream.of(statements), false, () -> {});
     }
 
     @Test
@@ -434,7 +436,7 @@ public class JooqStatementRepositoryTest {
         repository.save("prj", "run-1", Stream.of(Statement.of("ftm", "e-1", "Person", "name", "Ada",
                 new Statement.Provenance("doc-2", "", 2, "name"))));
 
-        StatementRepository.Replaced replaced = repository.replace("prj", "run-2", null, "doc-1", "",
+        StatementRepository.Replaced replaced = repository.replace("prj", "run-2", nullUser(), "doc-1", "",
                 Stream.of(statement("e-1", "Company", "name", "ACME")), true, () -> {});
 
         assertThat(replaced.written()).isEqualTo(1);
@@ -459,7 +461,7 @@ public class JooqStatementRepositoryTest {
         Stream<Statement> clashing = Stream.of(statement("e-1", "Person", "name", "Ada"),
                                                statement("e-1", "Company", "name", "ACME"));
         EntityTypeClash clash = assertThrows(EntityTypeClash.class,
-                () -> chunked.replace("prj", "run-1", null, "doc-1", "", clashing, true, () -> {}));
+                () -> chunked.replace("prj", "run-1", nullUser(), "doc-1", "", clashing, true, () -> {}));
 
         assertThat(clash.entityIds).containsOnly("e-1");
         assertThat(dbRule.dsl().fetchCount(STATEMENT)).isEqualTo(0);
@@ -475,7 +477,7 @@ public class JooqStatementRepositoryTest {
                                                   statement("e-2", "Person", "name", "Grace"),
                                                   statement("e-3", "Company", "name", "ACME"));
 
-        chunked.replace("prj", "run-1", null, "doc-1", "", statements, true, () -> {});
+        chunked.replace("prj", "run-1", nullUser(), "doc-1", "", statements, true, () -> {});
 
         assertThat(clashChecks.get()).isEqualTo(1);
     }

@@ -3,6 +3,7 @@ package org.icij.datashare.tasks;
 import org.icij.datashare.model.ModelEntity;
 import org.icij.datashare.model.Statement;
 import org.icij.datashare.model.StatementRepository;
+import org.icij.datashare.user.User;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -41,10 +42,10 @@ public class InMemoryStatementRepository implements StatementRepository {
     }
 
     @Override
-    public Replaced replace(String projectId, String runId, String userId, String documentId, String sheet,
+    public Replaced replace(String projectId, String runId, User user, String documentId, String sheet,
                             Stream<Statement> statements, boolean verbatimIds,
                             Runnable beforeCommit) {
-        writers.add(userId);
+        writers.add(user.id);
         String section = Statement.Provenance.sheetOrEmpty(sheet);
         Map<String, Statement> before = new LinkedHashMap<>(stored);
         int retracted = 0;
