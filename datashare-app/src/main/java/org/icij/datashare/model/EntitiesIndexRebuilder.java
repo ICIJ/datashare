@@ -101,8 +101,7 @@ public class EntitiesIndexRebuilder {
     private int bulkAdd(String indexName, List<StructuredEntity> chunk) {
         try {
             if (!indexer.bulkAdd(indexName, chunk)) {
-                String message = "bulk add rejected in " + indexName + " for a chunk of " + chunk.size() + " entities";
-                throw new UncheckedIOException(new IOException(message));
+                throw new UncheckedIOException(new BulkAddRejected(indexName, chunk.size()));
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
