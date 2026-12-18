@@ -114,9 +114,12 @@ public class GlobalOptions {
             scope = ScopeType.INHERIT)
     boolean noColor;
     // Batch / Download
-    @Option(names = {"--batchQueueType"}, description = "Batch queue type", defaultValue = "MEMORY",
+    // No defaultValue on purpose: CommonMode applies the default (MEMORY), so that a legacy batchQueueType
+    // coming from a settings file or a DS_DOCKER_* var is not hidden behind a default written here.
+    @Option(names = {"--taskManager", "--batchQueueType"},
+            description = "Task manager type: MEMORY, REDIS, AMQP or TEMPORAL (default MEMORY). --batchQueueType is a deprecated alias",
             scope = ScopeType.INHERIT)
-    QueueType batchQueueType;
+    QueueType taskManager;
     @Option(names = {"--temporalAddress"}, description = "Temporal address", scope = ScopeType.INHERIT)
     String temporalAddress = EnvUtils.resolveUri("temporal", "temporal:7233");
     @Option(names = {"--temporalNamespace"}, description = "Temporal namespace", defaultValue = "datashare-default",
@@ -158,7 +161,7 @@ public class GlobalOptions {
         DatashareOptions.putIfNotNull(props, EXT_OPT, ext);
         DatashareOptions.putIfNotNull(props, DATA_DIR_OPT, dataDir);
         DatashareOptions.putIfNotNull(props, LANGUAGE_OPT, language);
-        DatashareOptions.putIfNotNull(props, BATCH_QUEUE_TYPE_OPT, batchQueueType);
+        DatashareOptions.putIfNotNull(props, TASK_MANAGER_OPT, taskManager);
         DatashareOptions.putIfNotNull(props, DatashareCliOptions.TEMPORAL_ADDRESS_OPT, temporalAddress);
         DatashareOptions.putIfNotNull(props, DatashareCliOptions.TEMPORAL_NAMESPACE_OPT, temporalNamespace);
         DatashareOptions.putIfNotNull(props, AUTH_USERS_PROVIDER_OPT, authUsersProvider);
