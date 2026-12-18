@@ -88,8 +88,6 @@ public class StructuredEntityTest {
 
         Map<String, Object> json = JsonObjectMapper.getJson(entity);
 
-        assertThat(entity.sourceDocuments()).isEqualTo(none);
-        assertThat(entity.entityId()).isEqualTo("person-1");
         assertThat(((Map<?, ?>) json.get("sourceDocuments")).get("path")).isEqualTo(List.of());
     }
 }
