@@ -16,6 +16,6 @@ public record StructuredEntityExtractionResult(long rows, int retracted, int wri
         implements Serializable {
     public StructuredEntityExtractionResult {
         skipped = Map.copyOf(skipped);
-        clashing = List.copyOf(clashing);
+        clashing = clashing == null ? List.of() : List.copyOf(clashing);
     }
 }
