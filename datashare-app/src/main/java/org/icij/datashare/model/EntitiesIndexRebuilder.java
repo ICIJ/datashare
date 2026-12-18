@@ -1,49 +1,38 @@
 package org.icij.datashare.model;
 
-import org.icij.datashare.Entity;
 import org.icij.datashare.json.JsonObjectMapper;
 import org.icij.datashare.text.Document;
 import org.icij.datashare.text.SourceDocuments;
 import org.icij.datashare.text.StructuredEntity;
 import org.icij.datashare.text.Project;
 import org.icij.datashare.text.indexing.Indexer;
-import org.icij.datashare.text.indexing.SearchQuery;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.Iterator;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Stream;
 
 /** Rebuilds a project's entities index from the statement store, which is the system of record: the
  *  index is a disposable projection and this is the only thing that writes it. */
 public class EntitiesIndexRebuilder {
     private static final int CHUNK_SIZE = 1_000;
-    // stays under index.max_result_window (10,000), so one search returns every hit of a batch
-    private static final int DOCUMENT_BATCH_SIZE = 10_000;
     // half of Elasticsearch's default http.max_content_length (100mb), leaving room for the bulk action lines
     static final long BULK_BYTES = 50L * 1024 * 1024;
-    private static final String[] SOURCE_FIELDS =
-            {"path", "contentType", "language", "extractionLevel", "extractionDate",
-                    "metadata.tika_metadata_dcterms_created"};
     private final Indexer indexer;
     private final StatementRepository statements;
-    private final int documentBatchSize;
+    private final SourceDocumentsFetcher sourceDocuments;
     private final long bulkBytes;
 
     public EntitiesIndexRebuilder(Indexer indexer, StatementRepository statements) {
-        this(indexer, statements, DOCUMENT_BATCH_SIZE, BULK_BYTES);
+        this(indexer, statements, SourceDocumentsFetcher.BATCH_SIZE, BULK_BYTES);
     }
 
     EntitiesIndexRebuilder(Indexer indexer, StatementRepository statements, int documentBatchSize, long bulkBytes) {
         this.indexer = indexer;
         this.statements = statements;
-        this.documentBatchSize = documentBatchSize;
+        this.sourceDocuments = new SourceDocumentsFetcher(indexer, documentBatchSize);
         this.bulkBytes = bulkBytes;
     }
 
@@ -75,27 +64,42 @@ public class EntitiesIndexRebuilder {
         String indexName = Project.entitiesIndex(projectId);
         int written = 0;
         while (entities.hasNext()) {
-            List<ModelEntity> models = new ArrayList<>(CHUNK_SIZE);
-            while (models.size() < CHUNK_SIZE && entities.hasNext()) {
-                models.add(entities.next());
-            }
-            Map<String, Document> documents = hasDocuments ? fetchDocuments(projectId, models) : Map.of();
-            List<StructuredEntity> chunk = new ArrayList<>();
-            long chunkBytes = 0;
-            for (ModelEntity model : models) {
-                StructuredEntity entity = withSourceDocuments(model, documents);
-                int entityBytes = sizeOf(entity);
-                if (!chunk.isEmpty() && chunkBytes + entityBytes > bulkBytes) {
-                    written += bulkAdd(indexName, chunk);
-                    chunk = new ArrayList<>();
-                    chunkBytes = 0;
-                }
-                chunk.add(entity);
-                chunkBytes += entityBytes;
-            }
-            written += bulkAdd(indexName, chunk);
+            List<ModelEntity> models = nextChunk(entities);
+            List<StructuredEntity> chunk = withSourceDocuments(projectId, hasDocuments, models);
+            written += bulkAddUnderBudget(indexName, chunk);
         }
         return written;
+    }
+
+    private static List<ModelEntity> nextChunk(Iterator<ModelEntity> entities) {
+        List<ModelEntity> models = new ArrayList<>(CHUNK_SIZE);
+        while (models.size() < CHUNK_SIZE && entities.hasNext()) {
+            models.add(entities.next());
+        }
+        return models;
+    }
+
+    private List<StructuredEntity> withSourceDocuments(String projectId, boolean hasDocuments,
+                                                       List<ModelEntity> models) {
+        Map<String, Document> documents = hasDocuments ? sourceDocuments.fetch(projectId, models) : Map.of();
+        return models.stream().map(model -> withSourceDocuments(model, documents)).toList();
+    }
+
+    private int bulkAddUnderBudget(String indexName, List<StructuredEntity> entities) {
+        int written = 0;
+        List<StructuredEntity> bulk = new ArrayList<>();
+        long bulkSize = 0;
+        for (StructuredEntity entity : entities) {
+            int entityBytes = sizeOf(entity);
+            if (!bulk.isEmpty() && bulkSize + entityBytes > bulkBytes) {
+                written += bulkAdd(indexName, bulk);
+                bulk = new ArrayList<>();
+                bulkSize = 0;
+            }
+            bulk.add(entity);
+            bulkSize += entityBytes;
+        }
+        return written + bulkAdd(indexName, bulk);
     }
 
     private int bulkAdd(String indexName, List<StructuredEntity> chunk) {
@@ -123,37 +127,5 @@ public class EntitiesIndexRebuilder {
         SourceDocuments sourceDocuments = SourceDocuments.of(found);
         StructuredEntity entity = StructuredEntity.from(model);
         return entity.withSourceDocuments(sourceDocuments);
-    }
-
-    private Map<String, Document> fetchDocuments(String projectId, List<ModelEntity> models) {
-        Set<String> distinct = new LinkedHashSet<>();
-        for (ModelEntity model : models) {
-            distinct.addAll(model.documentIds());
-        }
-        List<String> ids = new ArrayList<>(distinct);
-        Map<String, Document> documents = new HashMap<>();
-        for (int from = 0; from < ids.size(); from += documentBatchSize) {
-            int to = Math.min(from + documentBatchSize, ids.size());
-            List<String> batch = ids.subList(from, to);
-            Stream<? extends Entity> found = fetchBatch(projectId, batch);
-            found.forEach(document -> documents.put(document.getId(), (Document) document));
-        }
-        return documents;
-    }
-
-    private Stream<? extends Entity> fetchBatch(String projectId, List<String> batch) {
-        try {
-            Map<String, Object> values = Map.of("values", batch);
-            Map<String, Object> ids = Map.of("ids", values);
-            String query = JsonObjectMapper.getMapper().writeValueAsString(ids);
-            SearchQuery searchQuery = new SearchQuery(query);
-            List<String> indices = List.of(projectId);
-            Indexer.Searcher searcher = indexer.search(indices, Document.class, searchQuery);
-            searcher.withSource(SOURCE_FIELDS);
-            searcher.limit(batch.size());
-            return searcher.execute();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 }
