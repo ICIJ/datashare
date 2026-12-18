@@ -1,9 +1,11 @@
 package org.icij.datashare.model;
 
+import org.icij.datashare.user.User;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Stream;
+import static org.icij.datashare.user.User.nullUser;
 
 /** Persists statements. A save is chunked into independent transactions: a partial failure leaves a
  *  partial, re-runnable result rather than an all-or-nothing outcome, which the upsert's idempotence
@@ -45,16 +47,17 @@ public interface StatementRepository {
      *  written here are new, so the conditional upsert a plain save leans on cannot spare any. */
     default Replaced replace(String projectId, String runId, String documentId, String sheet,
                              Stream<Statement> statements) {
-        return replace(projectId, runId, documentId, sheet, statements, false, () -> {});
+        return replace(projectId, runId, nullUser(), documentId, sheet, statements, false, () -> {});
     }
 
     /** {@link #replace(String, String, String, String, Stream)}, running {@code beforeCommit} once
      *  every statement is written and before the transaction commits: a check that throws there
-     *  rolls the retraction back with the whole write. {@code verbatimIds} says some entity id was
+     *  rolls the retraction back with the whole write. The user's id is stored on every row written, null
+     *  for a run by {@code nullUser()}. {@code verbatimIds} says some entity id was
      *  read from a column rather than hashed: only such an id can land under two types, so only
      *  then is one id written under two types by this write refused with {@link EntityTypeClash}. */
-    Replaced replace(String projectId, String runId, String documentId, String sheet, Stream<Statement> statements,
-                     boolean verbatimIds, Runnable beforeCommit);
+    Replaced replace(String projectId, String runId, User user, String documentId, String sheet,
+                     Stream<Statement> statements, boolean verbatimIds, Runnable beforeCommit);
 
     /** The entity ids a project holds under two types within one model. An id read verbatim from a
      *  column gets there when two documents give it different types, and the entities index cannot

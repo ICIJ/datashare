@@ -167,3 +167,6 @@ databaseChangeLog:
   - include:
       file: changes/055-project-mcp-readable.yml
       relativeToChangelogFile: true
+  - include:
+      file: changes/056-statement-user-id.yml
+      relativeToChangelogFile: true

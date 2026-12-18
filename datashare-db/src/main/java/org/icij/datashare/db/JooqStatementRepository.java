@@ -7,6 +7,7 @@ import org.icij.datashare.model.Statement;
 import org.icij.datashare.model.StatementRepository;
 import org.icij.datashare.model.TargetModelRegistry;
 import org.icij.datashare.time.DatashareTime;
+import org.icij.datashare.user.User;
 import org.jooq.BatchBindStep;
 import org.jooq.Condition;
 import org.jooq.Cursor;
@@ -21,14 +22,18 @@ import org.jooq.tools.jdbc.JDBCUtils;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedSet;
 import java.util.Spliterator;
 import java.util.Spliterators;
 import java.util.TreeSet;
@@ -45,7 +50,7 @@ public class JooqStatementRepository implements StatementRepository {
     private static final Field<?>[] READ_FIELDS =
             {STATEMENT.ID, STATEMENT.MODEL, STATEMENT.MODEL_VERSION, STATEMENT.ENTITY_ID, STATEMENT.ENTITY_TYPE,
                     STATEMENT.PROPERTY, STATEMENT.VALUE, STATEMENT.DOC_ID, STATEMENT.SHEET, STATEMENT.ROW_NUMBER,
-                    STATEMENT.COLUMN_NAME};
+                    STATEMENT.COLUMN_NAME, STATEMENT.WRITTEN_AT, STATEMENT.USER_ID};
     private final DataSource dataSource;
     private final SQLDialect dialect;
     private final int chunkSize;
@@ -60,20 +65,20 @@ public class JooqStatementRepository implements StatementRepository {
         this.chunkSize = chunkSize;
     }
 
-    private record Write(String projectId, String runId, LocalDateTime now) {}
+    private record Write(String projectId, String runId, String userId, LocalDateTime now) {}
 
-    private record Row(Statement statement, String modelVersion) {}
+    private record Row(Statement statement, String modelVersion, Date writtenAt, String userId) {}
 
     @Override
     public int save(String projectId, String runId, Stream<Statement> statements) {
-        return write(create(), new Write(projectId, runId, now()), statements, create -> 0, false).written();
+        return write(create(), new Write(projectId, runId, null, now()), statements, create -> 0, false).written();
     }
 
     @Override
-    public Replaced replace(String projectId, String runId, String documentId, String sheet,
+    public Replaced replace(String projectId, String runId, User user, String documentId, String sheet,
                             Stream<Statement> statements, boolean verbatimIds, Runnable beforeCommit) {
         String section = Statement.Provenance.sheetOrEmpty(sheet);
-        Write write = new Write(projectId, runId, now());
+        Write write = new Write(projectId, runId, user.id, now());
         Stream<Statement> checked = statements.peek(statement -> requireWrittenBy(statement, documentId, section));
         ToIntFunction<DSLContext> retract = transaction -> deleteBySheet(transaction, projectId, documentId, section);
         // One transaction around every chunk: a run that fails or is cancelled part way rolls the
@@ -170,6 +175,7 @@ public class JooqStatementRepository implements StatementRepository {
                       // The one content column outside the id hash, so a conflict does not imply it matches.
                       .set(STATEMENT.ORIGINAL_VALUE, DSL.excluded(STATEMENT.ORIGINAL_VALUE))
                       .set(STATEMENT.WRITTEN_AT, DSL.excluded(STATEMENT.WRITTEN_AT))
+                      .set(STATEMENT.USER_ID, DSL.excluded(STATEMENT.USER_ID))
                       .where(STATEMENT.MODEL_VERSION.ne(DSL.excluded(STATEMENT.MODEL_VERSION))
                                                     .or(STATEMENT.ORIGINAL_VALUE.isDistinctFrom(
                                                             DSL.excluded(STATEMENT.ORIGINAL_VALUE)))));
@@ -196,6 +202,7 @@ public class JooqStatementRepository implements StatementRepository {
         row.setRowNumber(statement.provenance().rowNumber());
         row.setColumnName(statement.provenance().column());
         row.setWrittenAt(write.now());
+        row.setUserId(write.userId());
         return row;
     }
 
@@ -225,7 +232,9 @@ public class JooqStatementRepository implements StatementRepository {
         // sort text alike.
         return rows.stream().map(row -> row.statement().model()).min(String::compareTo).map(model -> {
             List<Row> group = rows.stream().filter(row -> model.equals(row.statement().model())).toList();
-            return ModelEntity.from(group.stream().map(Row::statement).toList(), versions(group));
+            SortedSet<Date> writtenAt = writtenAt(group);
+            Set<String> userIds = userIds(group);
+            return ModelEntity.from(group.stream().map(Row::statement).toList(), versions(group), writtenAt, userIds);
         });
     }
 
@@ -302,7 +311,8 @@ public class JooqStatementRepository implements StatementRepository {
     }
 
     private static LocalDateTime now() {
-        return new Timestamp(DatashareTime.getInstance().currentTimeMillis()).toLocalDateTime();
+        Instant now = Instant.ofEpochMilli(DatashareTime.getInstance().currentTimeMillis());
+        return LocalDateTime.ofInstant(now, ZoneOffset.UTC);
     }
 
     private DSLContext create() {
@@ -317,17 +327,27 @@ public class JooqStatementRepository implements StatementRepository {
             throw new DataAccessException("statement '" + row.get(STATEMENT.ID) + "' holds property '" + property +
                                           "', which is not namespaced under its model '" + model + "'");
         }
+        Instant written = row.get(STATEMENT.WRITTEN_AT).toInstant(ZoneOffset.UTC);
+        Date writtenAt = Date.from(written);
         return new Row(new Statement(row.get(STATEMENT.ID), model, row.get(STATEMENT.ENTITY_ID),
                                      row.get(STATEMENT.ENTITY_TYPE), property.substring(prefix.length()),
                                      row.get(STATEMENT.VALUE), null,
                                      new Statement.Provenance(row.get(STATEMENT.DOC_ID), row.get(STATEMENT.SHEET),
                                                               row.get(STATEMENT.ROW_NUMBER),
                                                               row.get(STATEMENT.COLUMN_NAME))),
-                       row.get(STATEMENT.MODEL_VERSION));
+                       row.get(STATEMENT.MODEL_VERSION), writtenAt, row.get(STATEMENT.USER_ID));
     }
 
     private static Set<String> versions(List<Row> rows) {
         return rows.stream().map(Row::modelVersion).collect(toCollection(TreeSet::new));
+    }
+
+    private static SortedSet<Date> writtenAt(List<Row> rows) {
+        return rows.stream().map(Row::writtenAt).collect(toCollection(TreeSet::new));
+    }
+
+    private static Set<String> userIds(List<Row> rows) {
+        return rows.stream().map(Row::userId).filter(Objects::nonNull).collect(toCollection(TreeSet::new));
     }
 
     // The query is ordered by (entity_id, model), so an entity's statements are consecutive and each
@@ -364,12 +384,14 @@ public class JooqStatementRepository implements StatementRepository {
             if (!hasNext()) {
                 throw new NoSuchElementException();
             }
-            // The versions the group was written under are collected as it is folded, and read once
-            // the fold is over, so a group is still never held whole to be counted.
+            // The versions, write dates and users the group was written under are collected as it is
+            // folded, and read once the fold is over, so a group is still never held whole to be counted.
             Set<String> modelVersions = new TreeSet<>();
-            Iterator<Statement> statements = group(modelVersions);
+            SortedSet<Date> writtenAt = new TreeSet<>();
+            Set<String> userIds = new TreeSet<>();
+            Iterator<Statement> statements = group(modelVersions, writtenAt, userIds);
             try {
-                return ModelEntity.from(() -> statements, modelVersions);
+                return ModelEntity.from(() -> statements, modelVersions, writtenAt, userIds);
             } catch (RuntimeException unfoldable) {
                 // A fold that gives up part way leaves the group half read and pending null, which
                 // reads as "no more entities": the rows it never reached would end the stream
@@ -386,7 +408,7 @@ public class JooqStatementRepository implements StatementRepository {
 
         // The row that ends a group is the first row of the next one, so it is held back as pending
         // rather than read twice.
-        private Iterator<Statement> group(Set<String> modelVersions) {
+        private Iterator<Statement> group(Set<String> modelVersions, SortedSet<Date> writtenAt, Set<String> userIds) {
             Row first = pending;
             pending = null;
             return new Iterator<>() {
@@ -401,6 +423,10 @@ public class JooqStatementRepository implements StatementRepository {
                 public Statement next() {
                     Row current = next;
                     modelVersions.add(current.modelVersion());
+                    writtenAt.add(current.writtenAt());
+                    if (current.userId() != null) {
+                        userIds.add(current.userId());
+                    }
                     next = rows.hasNext() ? sameGroupAs(current.statement()) : null;
                     return current.statement();
                 }

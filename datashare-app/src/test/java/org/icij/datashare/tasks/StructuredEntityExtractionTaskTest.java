@@ -130,6 +130,20 @@ public class StructuredEntityExtractionTaskTest {
     }
 
     @Test
+    public void test_writes_the_statements_under_the_user_who_ran_the_task() throws Exception {
+        source("companies.csv", "text/csv", "id,name\n1,ACME\n");
+        stored(mapping("m1"));
+        Task<StructuredEntityExtractionResult> taskView = new Task<>(
+                StructuredEntityExtractionTask.class.getName(), User.localUser("alice", List.of("prj")),
+                Map.of("defaultProject", "prj", "mappingId", "m1"));
+
+        new StructuredEntityExtractionTask(indexer, statements, service, new PropertiesProvider(), taskView,
+                                           done -> null).call();
+
+        assertThat(statements.writers).containsExactly("alice");
+    }
+
+    @Test
     public void test_refuses_a_member_running_someone_else_mapping() throws Exception {
         Authorizer authorizer = new Authorizer(mock(CasbinRuleAdapter.class));
         authorizer.addRoleForUserInProject(User.localUser("jane"), Role.PROJECT_MEMBER, Domain.DEFAULT,
@@ -234,10 +248,10 @@ public class StructuredEntityExtractionTaskTest {
         // task can still observe before it drops and refills the project's entities index.
         InMemoryStatementRepository cancelling = new InMemoryStatementRepository() {
             @Override
-            public Replaced replace(String projectId, String runId, String documentId, String sheet,
-                                    Stream<Statement> rows, boolean verbatimIds, Runnable beforeCommit) {
+            public Replaced replace(String projectId, String runId, User user, String documentId,
+                                    String sheet, Stream<Statement> rows, boolean verbatimIds, Runnable beforeCommit) {
                 running.get().cancel(false);
-                return super.replace(projectId, runId, documentId, sheet, rows, verbatimIds, beforeCommit);
+                return super.replace(projectId, runId, user, documentId, sheet, rows, verbatimIds, beforeCommit);
             }
         };
         running.set(task("m1", cancelling));
@@ -257,9 +271,9 @@ public class StructuredEntityExtractionTaskTest {
         AtomicReference<StructuredEntityExtractionTask> running = new AtomicReference<>();
         InMemoryStatementRepository cancelling = new InMemoryStatementRepository() {
             @Override
-            public Replaced replace(String projectId, String runId, String documentId, String sheet,
-                                    Stream<Statement> rows, boolean verbatimIds, Runnable beforeCommit) {
-                return super.replace(projectId, runId, documentId, sheet,
+            public Replaced replace(String projectId, String runId, User user, String documentId,
+                                    String sheet, Stream<Statement> rows, boolean verbatimIds, Runnable beforeCommit) {
+                return super.replace(projectId, runId, user, documentId, sheet,
                                      rows.peek(statement -> running.get().cancel(false)), verbatimIds,
                                      beforeCommit);
             }
@@ -396,10 +410,10 @@ public class StructuredEntityExtractionTaskTest {
         AtomicBoolean replaced = new AtomicBoolean();
         InMemoryStatementRepository watching = new InMemoryStatementRepository() {
             @Override
-            public Replaced replace(String projectId, String runId, String documentId, String sheet,
-                                    Stream<Statement> rows, boolean verbatimIds, Runnable beforeCommit) {
+            public Replaced replace(String projectId, String runId, User user, String documentId,
+                                    String sheet, Stream<Statement> rows, boolean verbatimIds, Runnable beforeCommit) {
                 replaced.set(true);
-                return super.replace(projectId, runId, documentId, sheet, rows, verbatimIds, beforeCommit);
+                return super.replace(projectId, runId, user, documentId, sheet, rows, verbatimIds, beforeCommit);
             }
         };
 

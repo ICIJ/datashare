@@ -11,6 +11,7 @@ import org.icij.datashare.tabular.RowSourceOptions;
 import org.icij.datashare.tabular.StatementBuilder;
 import org.icij.datashare.test.DatashareTimeRule;
 import org.icij.datashare.time.DatashareTime;
+import org.icij.datashare.user.User;
 import org.jooq.SQLDialect;
 import org.jooq.exception.DataAccessException;
 import org.junit.Rule;
@@ -25,11 +26,14 @@ import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
@@ -37,6 +41,7 @@ import java.util.stream.Stream;
 import static java.util.Arrays.asList;
 import static org.fest.assertions.Assertions.assertThat;
 import static org.icij.datashare.db.Tables.STATEMENT;
+import static org.icij.datashare.user.User.nullUser;
 import static org.junit.Assert.assertThrows;
 
 @RunWith(Parameterized.class)
@@ -48,6 +53,102 @@ public class JooqStatementRepositoryTest {
     private static Statement statement(String entityId, String type, String property, String value) {
         return Statement.of("ftm", entityId, type, property, value,
                 new Statement.Provenance("doc-1", "", 12L, property));
+    }
+
+    private static Statement statementOn(String sheet, String property, String value) {
+        return Statement.of("ftm", "e-1", "Person", property, value, new Statement.Provenance("doc-1", sheet, 12L, property));
+    }
+
+    private void replaceAs(String userId, String sheet, Statement... statements) {
+        repository.replace("prj", "run-" + userId, new User(userId), "doc-1", sheet, Stream.of(statements), false, () -> {});
+    }
+
+    @Test
+    public void test_replace_stores_the_user_on_every_row() {
+        replaceAs("alice", "s1", statementOn("s1", "name", "Ada"), statementOn("s1", "birthDate", "1815-12-10"));
+
+        assertThat(dbRule.dsl().select(STATEMENT.USER_ID).from(STATEMENT).fetch(STATEMENT.USER_ID))
+                .containsExactly("alice", "alice");
+    }
+
+    @Test
+    public void test_an_entity_carries_the_earliest_write_date_and_every_creator() {
+        replaceAs("bob", "s1", statementOn("s1", "name", "Ada"));
+        DatashareTime.getInstance().addMilliseconds(60_000);
+        replaceAs("alice", "s2", statementOn("s2", "birthDate", "1815-12-10"));
+
+        ModelEntity entity = repository.entity("prj", "e-1").orElseThrow();
+
+        assertThat(entity.createdAt()).isEqualTo(time.now);
+        assertThat(new ArrayList<>(entity.creators())).containsExactly("alice", "bob");
+    }
+
+    @Test
+    public void test_the_streamed_entities_carry_the_date_and_the_creators_too() {
+        replaceAs("bob", "s1", statementOn("s1", "name", "Ada"));
+        DatashareTime.getInstance().addMilliseconds(60_000);
+        replaceAs("alice", "s2", statementOn("s2", "birthDate", "1815-12-10"));
+
+        List<ModelEntity> entities = repository.entities("prj", Stream::toList);
+
+        assertThat(entities).hasSize(1);
+        assertThat(entities.get(0).createdAt()).isEqualTo(time.now);
+        assertThat(new ArrayList<>(entities.get(0).creators())).containsExactly("alice", "bob");
+    }
+
+    @Test
+    public void test_a_rerun_resets_the_date_and_replaces_the_creator_of_its_sheet() {
+        replaceAs("bob", "s1", statementOn("s1", "name", "Ada"));
+        DatashareTime.getInstance().addMilliseconds(60_000);
+        replaceAs("alice", "s1", statementOn("s1", "name", "Ada"));
+
+        ModelEntity entity = repository.entity("prj", "e-1").orElseThrow();
+
+        assertThat(entity.createdAt()).isEqualTo(new Date(time.now.getTime() + 60_000));
+        assertThat(entity.creators()).containsOnly("alice");
+    }
+
+    @Test
+    public void test_rerunning_one_sheet_keeps_the_date_and_creator_of_the_other() {
+        replaceAs("bob", "s1", statementOn("s1", "name", "Ada"));
+        DatashareTime.getInstance().addMilliseconds(60_000);
+        replaceAs("alice", "s2", statementOn("s2", "birthDate", "1815-12-10"));
+        DatashareTime.getInstance().addMilliseconds(60_000);
+        replaceAs("carol", "s2", statementOn("s2", "birthDate", "1815-12-10"));
+
+        ModelEntity entity = repository.entity("prj", "e-1").orElseThrow();
+
+        assertThat(entity.createdAt()).isEqualTo(time.now);
+        assertThat(new ArrayList<>(entity.creators())).containsExactly("bob", "carol");
+    }
+
+    @Test
+    public void test_a_run_without_user_gives_the_entity_no_creator() {
+        replaceAs(null, "s1", statementOn("s1", "name", "Ada"));
+        repository.save("prj", "run-2", Stream.of(statementOn("s2", "birthDate", "1815-12-10")));
+
+        ModelEntity entity = repository.entity("prj", "e-1").orElseThrow();
+
+        assertThat(entity.creators()).isEmpty();
+        assertThat(entity.createdAt()).isEqualTo(time.now);
+        assertThat(repository.entities("prj", Stream::toList).get(0).creators()).isEmpty();
+    }
+
+    @Test
+    public void test_the_creation_date_survives_a_non_utc_default_zone() {
+        TimeZone previous = TimeZone.getDefault();
+        TimeZone paris = TimeZone.getTimeZone("Europe/Paris");
+        try {
+            TimeZone.setDefault(paris);
+            replaceAs("alice", "s1", statementOn("s1", "name", "Ada"));
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+
+            ModelEntity entity = repository.entity("prj", "e-1").orElseThrow();
+
+            assertThat(entity.createdAt()).isEqualTo(time.now);
+        } finally {
+            TimeZone.setDefault(previous);
+        }
     }
 
     @Test
@@ -77,6 +178,16 @@ public class JooqStatementRepositoryTest {
 
         assertThat(dbRule.dsl().select(STATEMENT.ORIGINAL_VALUE).from(STATEMENT).fetchOne().value1())
                 .isEqualTo("1970/01/01");
+    }
+
+    @Test
+    public void test_a_resave_refreshes_the_user_with_the_date() {
+        Statement fact = statement("entity-1", "Person", "birthDate", "1970-01-01");
+
+        replaceAs("alice", "", fact.withOriginalValue("01/01/1970"));
+        repository.save("prj", "run-2", Stream.of(fact.withOriginalValue("1970/01/01")));
+
+        assertThat(dbRule.dsl().select(STATEMENT.USER_ID).from(STATEMENT).fetchOne().value1()).isNull();
     }
 
     @Test
@@ -325,7 +436,7 @@ public class JooqStatementRepositoryTest {
         repository.save("prj", "run-1", Stream.of(Statement.of("ftm", "e-1", "Person", "name", "Ada",
                 new Statement.Provenance("doc-2", "", 2, "name"))));
 
-        StatementRepository.Replaced replaced = repository.replace("prj", "run-2", "doc-1", "",
+        StatementRepository.Replaced replaced = repository.replace("prj", "run-2", nullUser(), "doc-1", "",
                 Stream.of(statement("e-1", "Company", "name", "ACME")), true, () -> {});
 
         assertThat(replaced.written()).isEqualTo(1);
@@ -350,7 +461,7 @@ public class JooqStatementRepositoryTest {
         Stream<Statement> clashing = Stream.of(statement("e-1", "Person", "name", "Ada"),
                                                statement("e-1", "Company", "name", "ACME"));
         EntityTypeClash clash = assertThrows(EntityTypeClash.class,
-                () -> chunked.replace("prj", "run-1", "doc-1", "", clashing, true, () -> {}));
+                () -> chunked.replace("prj", "run-1", nullUser(), "doc-1", "", clashing, true, () -> {}));
 
         assertThat(clash.entityIds).containsOnly("e-1");
         assertThat(dbRule.dsl().fetchCount(STATEMENT)).isEqualTo(0);
@@ -366,7 +477,7 @@ public class JooqStatementRepositoryTest {
                                                   statement("e-2", "Person", "name", "Grace"),
                                                   statement("e-3", "Company", "name", "ACME"));
 
-        chunked.replace("prj", "run-1", "doc-1", "", statements, true, () -> {});
+        chunked.replace("prj", "run-1", nullUser(), "doc-1", "", statements, true, () -> {});
 
         assertThat(clashChecks.get()).isEqualTo(1);
     }

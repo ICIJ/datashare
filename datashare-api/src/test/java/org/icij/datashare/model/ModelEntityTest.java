@@ -3,11 +3,15 @@ package org.icij.datashare.model;
 import org.junit.Test;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
 
 import static org.fest.assertions.Assertions.assertThat;
 import static org.junit.Assert.assertThrows;
@@ -128,6 +132,62 @@ public class ModelEntityTest {
                 Set.of("4.10.2", "4.11.0"));
 
         assertThat(entity.modelVersions()).containsOnly("4.10.2", "4.11.0");
+    }
+
+    @Test
+    public void test_from_takes_the_earliest_written_date_as_creation_date() {
+        Date earlier = new Date(1_000L);
+        Date later = new Date(2_000L);
+
+        ModelEntity entity = ModelEntity.from(List.of(statement("name", "Jane Doe", "full_name")), Set.of("4.10.2"),
+                                              new TreeSet<>(Set.of(later, earlier)), Set.of());
+
+        assertThat(entity.createdAt()).isEqualTo(earlier);
+    }
+
+    @Test
+    public void test_from_keeps_each_creator_once_in_natural_order() {
+        Set<String> userIds = new LinkedHashSet<>(List.of("bob", "alice", "bob"));
+
+        ModelEntity entity = ModelEntity.from(List.of(statement("name", "Jane Doe", "full_name")), Set.of("4.10.2"),
+                                              new TreeSet<>(), userIds);
+
+        assertThat(new ArrayList<>(entity.creators())).containsExactly("alice", "bob");
+    }
+
+    @Test
+    public void test_from_reads_the_dates_and_users_once_the_statements_were_iterated() {
+        SortedSet<Date> writtenAt = new TreeSet<>();
+        Set<String> userIds = new TreeSet<>();
+        Iterable<Statement> lazy = () -> {
+            writtenAt.add(new Date(1_000L));
+            userIds.add("alice");
+            return List.of(statement("name", "Jane Doe", "full_name")).iterator();
+        };
+
+        ModelEntity entity = ModelEntity.from(lazy, Set.of("4.10.2"), writtenAt, userIds);
+
+        assertThat(entity.createdAt()).isEqualTo(new Date(1_000L));
+        assertThat(entity.creators()).containsOnly("alice");
+    }
+
+    @Test
+    public void test_an_entity_without_row_metadata_has_no_creation_date_and_no_creator() {
+        ModelEntity entity = ModelEntity.from(List.of(statement("name", "Jane Doe", "full_name")), Set.of("4.10.2"));
+
+        assertThat(entity.createdAt()).isNull();
+        assertThat(entity.creators()).isEmpty();
+        assertThat(new ModelEntity("ftm", "p-1", "Person", Set.of(), Set.of(), Map.of()).creators()).isEmpty();
+    }
+
+    @Test
+    public void test_the_entity_copies_the_creators_it_was_handed() {
+        ModelEntity entity = new ModelEntity("ftm", "p-1", "Person", Set.of(), Set.of(), Map.of(), null,
+                                             new HashSet<>(Set.of("alice")));
+
+        assertThrows(UnsupportedOperationException.class, () -> entity.creators().add("bob"));
+        assertThrows(NullPointerException.class,
+                     () -> new ModelEntity("ftm", "p-1", "Person", Set.of(), Set.of(), Map.of(), null, null));
     }
 
     private Statement statement(String property, String value, String column) {

@@ -33,6 +33,8 @@
     "modelVersions": { "type": "keyword" },
     "type": { "type": "keyword" },
     "documentIds": { "type": "keyword" },
+    "createdAt": { "type": "date" },
+    "creators": { "type": "keyword" },
     "propertiesAll": {
       "type": "text",
       "analyzer": "folding"
