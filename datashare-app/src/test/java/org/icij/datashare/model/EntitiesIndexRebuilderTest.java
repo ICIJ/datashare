@@ -133,12 +133,11 @@ public class EntitiesIndexRebuilderTest {
         Indexer rejecting = spy(indexer);
         doReturn(false).when(rejecting).bulkAdd(anyString(), anyList());
 
-        try {
-            new EntitiesIndexRebuilder(rejecting, statements).rebuild("prj");
-            fail("should have reported the rejected bulk write");
-        } catch (IOException e) {
-            assertThat(e.getMessage()).contains("bulk add rejected");
-        }
+        EntitiesIndexRebuilder rebuilder = new EntitiesIndexRebuilder(rejecting, statements);
+        BulkAddRejected rejected = assertThrows(BulkAddRejected.class, () -> rebuilder.rebuild("prj"));
+
+        assertThat(rejected.indexName).isEqualTo(Project.entitiesIndex("prj"));
+        assertThat(rejected.entityCount).isEqualTo(1);
     }
 
     @Test
