@@ -699,9 +699,8 @@ public class ElasticsearchIndexer implements Indexer {
 
     @Override
     public boolean createEntitiesIndex(String projectId) {
-        return ElasticsearchConfiguration.createIndex(client, Project.entitiesIndex(projectId),
-                                                      ElasticsearchConfiguration.ENTITIES_MAPPING_RESOURCE_NAME,
-                                                      ElasticsearchConfiguration.ENTITIES_SETTINGS_RESOURCE_NAME);
+        String indexName = Project.entitiesIndex(projectId);
+        return ElasticsearchConfiguration.createEntitiesIndex(client, indexName);
     }
 
     private static String baseProject(String entitiesIndexName) {

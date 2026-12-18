@@ -48,6 +48,7 @@ public class ElasticsearchConfiguration {
     static final String SETTINGS_RESOURCE_NAME_WINDOWS = "datashare_index_settings_windows.json";
     static final String ENTITIES_MAPPING_RESOURCE_NAME = "datashare_entities_index_mappings.json";
     static final String ENTITIES_SETTINGS_RESOURCE_NAME = "datashare_entities_index_settings.json";
+    static final String ENTITIES_SETTINGS_RESOURCE_NAME_WINDOWS = "datashare_entities_index_settings_windows.json";
     static Logger LOGGER = LoggerFactory.getLogger(ElasticsearchConfiguration.class);
     static protected final int DEFAULT_SEARCH_FROM = 0;
     static protected final int DEFAULT_SEARCH_SIZE = 10000;
@@ -141,6 +142,12 @@ public class ElasticsearchConfiguration {
     public static boolean createIndex(ElasticsearchClient client, String indexName) {
         String settingsResource = IS_OS_WINDOWS ? SETTINGS_RESOURCE_NAME_WINDOWS : SETTINGS_RESOURCE_NAME;
         return createIndex(client, indexName, MAPPING_RESOURCE_NAME, settingsResource);
+    }
+
+    public static boolean createEntitiesIndex(ElasticsearchClient client, String indexName) {
+        String settingsResource =
+                IS_OS_WINDOWS ? ENTITIES_SETTINGS_RESOURCE_NAME_WINDOWS : ENTITIES_SETTINGS_RESOURCE_NAME;
+        return createIndex(client, indexName, ENTITIES_MAPPING_RESOURCE_NAME, settingsResource);
     }
 
     public static boolean createIndex(ElasticsearchClient client, String indexName, String mappingsResource,

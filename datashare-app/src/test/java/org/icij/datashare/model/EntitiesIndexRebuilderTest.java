@@ -5,6 +5,8 @@ import co.elastic.clients.transport.rest_client.RestClientTransport;
 import org.elasticsearch.client.Request;
 import org.icij.datashare.PropertiesProvider;
 import org.icij.datashare.test.ElasticsearchRule;
+import org.icij.datashare.text.Document;
+import org.icij.datashare.text.Language;
 import org.icij.datashare.text.Project;
 import org.icij.datashare.text.indexing.Indexer;
 import org.icij.datashare.text.indexing.elasticsearch.ElasticsearchIndexer;
@@ -15,6 +17,7 @@ import org.junit.ClassRule;
 import org.junit.Test;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -26,12 +29,15 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static org.fest.assertions.Assertions.assertThat;
+import static org.icij.datashare.text.DocumentBuilder.createDoc;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 public class EntitiesIndexRebuilderTest {
     @ClassRule public static ElasticsearchRule es = new ElasticsearchRule();
@@ -42,12 +48,12 @@ public class EntitiesIndexRebuilderTest {
 
     @Before
     public void setUp() throws IOException {
-        es.delete(Project.entitiesIndex("prj"));
+        es.delete("prj", Project.entitiesIndex("prj"));
     }
 
     @After
     public void tearDown() throws IOException {
-        es.delete(Project.entitiesIndex("prj"));
+        es.delete("prj", Project.entitiesIndex("prj"));
     }
 
     @Test
@@ -127,12 +133,11 @@ public class EntitiesIndexRebuilderTest {
         Indexer rejecting = spy(indexer);
         doReturn(false).when(rejecting).bulkAdd(anyString(), anyList());
 
-        try {
-            new EntitiesIndexRebuilder(rejecting, statements).rebuild("prj");
-            fail("should have reported the rejected bulk write");
-        } catch (IOException e) {
-            assertThat(e.getMessage()).contains("bulk add rejected");
-        }
+        EntitiesIndexRebuilder rebuilder = new EntitiesIndexRebuilder(rejecting, statements);
+        BulkAddRejected rejected = assertThrows(BulkAddRejected.class, () -> rebuilder.rebuild("prj"));
+
+        assertThat(rejected.indexName).isEqualTo(Project.entitiesIndex("prj"));
+        assertThat(rejected.entityCount).isEqualTo(1);
     }
 
     @Test
@@ -228,6 +233,107 @@ public class EntitiesIndexRebuilderTest {
         String sorted = search("{\"query\":{\"match_all\":{}},\"sort\":[{\"createdAt\":\"asc\"}]}");
         assertThat(sorted.indexOf("person-dated")).isGreaterThan(-1);
         assertThat(sorted.indexOf("person-dated")).isLessThan(sorted.indexOf("person-undated"));
+    }
+
+    @Test
+    public void test_the_rebuilt_entity_is_filterable_by_its_source_document_properties() throws Exception {
+        addDocument(pdf("doc-1"));
+        statements.entities.add(found("person-1", "doc-1"));
+        rebuilder.rebuild("prj");
+
+        assertThat(search(term("sourceDocuments.path", "\"/data/leak/emails/doc-1.pdf\""))).contains("person-1");
+        assertThat(search(term("sourceDocuments.dirname", "\"/data/leak/emails\""))).contains("person-1");
+        assertThat(search(term("sourceDocuments.dirname.tree", "\"/data/leak\""))).contains("person-1");
+        assertThat(search(term("sourceDocuments.contentType", "\"application/pdf\""))).contains("person-1");
+        assertThat(search(term("sourceDocuments.language", "\"FRENCH\""))).contains("person-1");
+        assertThat(search(term("sourceDocuments.extractionLevel", "1"))).contains("person-1");
+        assertThat(search(term("sourceDocuments.extractionDate", "\"2020-07-08T12:13:14.000Z\""))).contains("person-1");
+        assertThat(search(term("sourceDocuments.metadata.tika_metadata_dcterms_created", "\"2019-03-04T05:06:07Z\"")))
+                .contains("person-1");
+    }
+
+    @Test
+    public void test_an_entity_found_in_two_documents_holds_the_values_of_both() throws Exception {
+        addDocument(pdf("doc-1"));
+        addDocument(createDoc("doc-2").with(Path.of("/data/leak/notes/doc-2.txt")).build());
+        statements.entities.add(found("person-1", "doc-1", "doc-2"));
+        statements.entities.add(found("person-2", "doc-2"));
+        rebuilder.rebuild("prj");
+
+        String inPdf = search(term("sourceDocuments.contentType", "\"application/pdf\""));
+        String inText = search(term("sourceDocuments.contentType", "\"text/plain\""));
+
+        assertThat(inPdf).contains("person-1");
+        assertThat(inPdf).doesNotContain("person-2");
+        assertThat(inText).contains("person-1");
+        assertThat(inText).contains("person-2");
+    }
+
+    @Test
+    public void test_a_document_missing_from_the_index_contributes_nothing() throws Exception {
+        addDocument(pdf("doc-1"));
+        statements.entities.add(found("person-1", "doc-1", "doc-gone"));
+
+        assertThat(rebuilder.rebuild("prj")).isEqualTo(1);
+
+        assertThat(search(term("sourceDocuments.language", "\"FRENCH\""))).contains("person-1");
+    }
+
+    @Test
+    public void test_a_project_without_a_documents_index_still_gets_its_entities() throws Exception {
+        statements.entities.add(found("person-1", "doc-1"));
+
+        assertThat(rebuilder.rebuild("prj")).isEqualTo(1);
+
+        assertThat(search("{\"query\":{\"match_all\":{}}}")).contains("person-1");
+        assertThat(search("{\"query\":{\"exists\":{\"field\":\"sourceDocuments.path\"}}}")).doesNotContain("person-1");
+    }
+
+    @Test
+    public void test_source_documents_are_fetched_beyond_one_batch() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            addDocument(pdf("doc-" + i));
+        }
+        statements.entities.add(found("person-1", "doc-0", "doc-1", "doc-2", "doc-3", "doc-4"));
+        new EntitiesIndexRebuilder(indexer, statements, 2, EntitiesIndexRebuilder.BULK_BYTES).rebuild("prj");
+
+        for (int i = 0; i < 5; i++) {
+            assertThat(search(term("sourceDocuments.path", "\"/data/leak/emails/doc-" + i + ".pdf\""))).contains("person-1");
+        }
+    }
+
+    @Test
+    public void test_a_chunk_is_split_into_several_bulks_past_the_byte_budget() throws Exception {
+        statements.entities.add(entity("person-1", "Jane Doe"));
+        statements.entities.add(entity("person-2", "John Doe"));
+        statements.entities.add(entity("person-3", "Joe Doe"));
+        Indexer counting = spy(indexer);
+
+        int written = new EntitiesIndexRebuilder(counting, statements, 2, 1).rebuild("prj");
+
+        assertThat(written).isEqualTo(3);
+        verify(counting, times(3)).bulkAdd(anyString(), anyList());
+        assertThat(search("{\"query\":{\"match_all\":{}},\"track_total_hits\":true}"))
+                .contains("\"value\":3,\"relation\":\"eq\"");
+    }
+
+    private void addDocument(Document document) throws IOException {
+        indexer.createIndex("prj");
+        indexer.add("prj", document);
+    }
+
+    private static Document pdf(String id) {
+        return createDoc(id).with(Path.of("/data/leak/emails/" + id + ".pdf")).ofContentType("application/pdf")
+                .with(Language.FRENCH).withExtractionLevel((short) 1).extractedAt(new Date(1_594_210_394_000L))
+                .with(Map.of("tika_metadata_dcterms_created", "2019-03-04T05:06:07Z")).build();
+    }
+
+    private static ModelEntity found(String id, String... documentIds) {
+        return new ModelEntity("ftm", id, "Person", Set.of("4.10.2"), Set.of(documentIds), Map.of("name", List.of(id)));
+    }
+
+    private static String term(String field, String jsonValue) {
+        return "{\"query\":{\"term\":{\"" + field + "\":" + jsonValue + "}}}";
     }
 
     private String search(String query) throws IOException {

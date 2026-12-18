@@ -1,5 +1,8 @@
 package org.icij.datashare.model;
 
+import org.icij.datashare.json.JsonObjectMapper;
+import org.icij.datashare.text.Document;
+import org.icij.datashare.text.SourceDocuments;
 import org.icij.datashare.text.StructuredEntity;
 import org.icij.datashare.text.Project;
 import org.icij.datashare.text.indexing.Indexer;
@@ -8,17 +11,29 @@ import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /** Rebuilds a project's entities index from the statement store, which is the system of record: the
  *  index is a disposable projection and this is the only thing that writes it. */
 public class EntitiesIndexRebuilder {
     private static final int CHUNK_SIZE = 1_000;
+    // half of Elasticsearch's default http.max_content_length (100mb), leaving room for the bulk action lines
+    static final long BULK_BYTES = 50L * 1024 * 1024;
     private final Indexer indexer;
     private final StatementRepository statements;
+    private final SourceDocumentsFetcher sourceDocuments;
+    private final long bulkBytes;
 
     public EntitiesIndexRebuilder(Indexer indexer, StatementRepository statements) {
+        this(indexer, statements, SourceDocumentsFetcher.BATCH_SIZE, BULK_BYTES);
+    }
+
+    EntitiesIndexRebuilder(Indexer indexer, StatementRepository statements, int documentBatchSize, long bulkBytes) {
         this.indexer = indexer;
         this.statements = statements;
+        this.sourceDocuments = new SourceDocumentsFetcher(indexer, documentBatchSize);
+        this.bulkBytes = bulkBytes;
     }
 
     /** Drops the index and refills it, so an entity that left the store leaves the index too, and
@@ -35,32 +50,82 @@ public class EntitiesIndexRebuilder {
             throw new EntityTypeClash(projectId, clashing);
         }
         String indexName = Project.entitiesIndex(projectId);
+        boolean hasDocuments = indexer.exists(projectId);
         indexer.deleteIndex(indexName);
         indexer.createEntitiesIndex(projectId);
         try {
-            return statements.entities(projectId, entities -> index(indexName, entities.iterator()));
+            return statements.entities(projectId, entities -> index(projectId, hasDocuments, entities.iterator()));
         } catch (UncheckedIOException e) {
             throw e.getCause();
         }
     }
 
-    private int index(String indexName, Iterator<ModelEntity> entities) {
+    private int index(String projectId, boolean hasDocuments, Iterator<ModelEntity> entities) {
+        String indexName = Project.entitiesIndex(projectId);
         int written = 0;
         while (entities.hasNext()) {
-            List<StructuredEntity> chunk = new ArrayList<>(CHUNK_SIZE);
-            while (chunk.size() < CHUNK_SIZE && entities.hasNext()) {
-                chunk.add(StructuredEntity.from(entities.next()));
-            }
-            try {
-                if (!indexer.bulkAdd(indexName, chunk)) {
-                    throw new UncheckedIOException(new IOException(
-                            "bulk add rejected in " + indexName + " for a chunk of " + chunk.size() + " entities"));
-                }
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-            written += chunk.size();
+            List<ModelEntity> models = nextChunk(entities);
+            List<StructuredEntity> chunk = withSourceDocuments(projectId, hasDocuments, models);
+            written += bulkAddUnderBudget(indexName, chunk);
         }
         return written;
+    }
+
+    private static List<ModelEntity> nextChunk(Iterator<ModelEntity> entities) {
+        List<ModelEntity> models = new ArrayList<>(CHUNK_SIZE);
+        while (models.size() < CHUNK_SIZE && entities.hasNext()) {
+            models.add(entities.next());
+        }
+        return models;
+    }
+
+    private List<StructuredEntity> withSourceDocuments(String projectId, boolean hasDocuments,
+                                                       List<ModelEntity> models) {
+        Map<String, Document> documents = hasDocuments ? sourceDocuments.fetch(projectId, models) : Map.of();
+        return models.stream().map(model -> withSourceDocuments(model, documents)).toList();
+    }
+
+    private int bulkAddUnderBudget(String indexName, List<StructuredEntity> entities) {
+        int written = 0;
+        List<StructuredEntity> bulk = new ArrayList<>();
+        long bulkSize = 0;
+        for (StructuredEntity entity : entities) {
+            int entityBytes = sizeOf(entity);
+            if (!bulk.isEmpty() && bulkSize + entityBytes > bulkBytes) {
+                written += bulkAdd(indexName, bulk);
+                bulk = new ArrayList<>();
+                bulkSize = 0;
+            }
+            bulk.add(entity);
+            bulkSize += entityBytes;
+        }
+        return written + bulkAdd(indexName, bulk);
+    }
+
+    private int bulkAdd(String indexName, List<StructuredEntity> chunk) {
+        try {
+            if (!indexer.bulkAdd(indexName, chunk)) {
+                throw new UncheckedIOException(new BulkAddRejected(indexName, chunk.size()));
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return chunk.size();
+    }
+
+    private static int sizeOf(StructuredEntity entity) {
+        try {
+            byte[] json = JsonObjectMapper.getMapper().writeValueAsBytes(entity);
+            return json.length;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static StructuredEntity withSourceDocuments(ModelEntity model, Map<String, Document> documents) {
+        List<Document> found = model.documentIds().stream().map(documents::get).filter(Objects::nonNull).toList();
+        SourceDocuments sourceDocuments = SourceDocuments.of(found);
+        StructuredEntity entity = StructuredEntity.from(model);
+        return entity.withSourceDocuments(sourceDocuments);
     }
 }
