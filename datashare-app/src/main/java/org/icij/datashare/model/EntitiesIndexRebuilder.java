@@ -145,9 +145,12 @@ public class EntitiesIndexRebuilder {
 
     private Stream<? extends Entity> fetchBatch(String projectId, List<String> batch) {
         try {
-            Map<String, Object> ids = Map.of("ids", Map.of("values", batch));
+            Map<String, Object> values = Map.of("values", batch);
+            Map<String, Object> ids = Map.of("ids", values);
             String query = JsonObjectMapper.getMapper().writeValueAsString(ids);
-            Indexer.Searcher searcher = indexer.search(List.of(projectId), Document.class, new SearchQuery(query));
+            SearchQuery searchQuery = new SearchQuery(query);
+            List<String> indices = List.of(projectId);
+            Indexer.Searcher searcher = indexer.search(indices, Document.class, searchQuery);
             searcher.withSource(SOURCE_FIELDS);
             searcher.limit(batch.size());
             return searcher.execute();
