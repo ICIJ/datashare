@@ -36,6 +36,8 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 public class EntitiesIndexRebuilderTest {
     @ClassRule public static ElasticsearchRule es = new ElasticsearchRule();
@@ -294,11 +296,26 @@ public class EntitiesIndexRebuilderTest {
             addDocument(pdf("doc-" + i));
         }
         statements.entities.add(found("person-1", "doc-0", "doc-1", "doc-2", "doc-3", "doc-4"));
-        new EntitiesIndexRebuilder(indexer, statements, 2).rebuild("prj");
+        new EntitiesIndexRebuilder(indexer, statements, 2, EntitiesIndexRebuilder.BULK_BYTES).rebuild("prj");
 
         for (int i = 0; i < 5; i++) {
             assertThat(search(term("sourceDocuments.path", "\"/data/leak/emails/doc-" + i + ".pdf\""))).contains("person-1");
         }
+    }
+
+    @Test
+    public void test_a_chunk_is_split_into_several_bulks_past_the_byte_budget() throws Exception {
+        statements.entities.add(entity("person-1", "Jane Doe"));
+        statements.entities.add(entity("person-2", "John Doe"));
+        statements.entities.add(entity("person-3", "Joe Doe"));
+        Indexer counting = spy(indexer);
+
+        int written = new EntitiesIndexRebuilder(counting, statements, 2, 1).rebuild("prj");
+
+        assertThat(written).isEqualTo(3);
+        verify(counting, times(3)).bulkAdd(anyString(), anyList());
+        assertThat(search("{\"query\":{\"match_all\":{}},\"track_total_hits\":true}"))
+                .contains("\"value\":3,\"relation\":\"eq\"");
     }
 
     private void addDocument(Document document) throws IOException {
