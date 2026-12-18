@@ -39,6 +39,16 @@ public class SourceDocumentsTest {
     }
 
     @Test
+    public void test_a_list_valued_creation_date_folds_to_its_first_value() {
+        Document listed = createDoc("doc-3").with(Path.of("/data/leak/c.pdf"))
+                .with(Map.of("tika_metadata_dcterms_created", List.of("2019-05-03T12:00:00Z"))).build();
+
+        SourceDocuments folded = SourceDocuments.of(List.of(listed));
+
+        assertThat(folded.metadata().get("tika_metadata_dcterms_created")).containsOnly("2019-05-03T12:00:00Z");
+    }
+
+    @Test
     public void test_no_document_folds_to_empty_values() {
         SourceDocuments folded = SourceDocuments.of(List.of());
 
