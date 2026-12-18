@@ -9,7 +9,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
-import static java.util.stream.Collectors.toCollection;
 
 /** The distinct values of a set of documents, under the names the documents index gives them. */
 public record SourceDocuments(Set<String> path, Set<String> dirname, Set<String> contentType, Set<Language> language, Set<Short> extractionLevel, @JsonFormat(
@@ -42,6 +41,8 @@ public record SourceDocuments(Set<String> path, Set<String> dirname, Set<String>
     }
 
     private static <T> Set<T> distinct(Collection<Document> documents, Function<Document, T> value) {
-        return documents.stream().map(value).filter(Objects::nonNull).collect(toCollection(LinkedHashSet::new));
+        Set<T> values = new LinkedHashSet<>();
+        documents.stream().map(value).filter(Objects::nonNull).forEach(values::add);
+        return values;
     }
 }
