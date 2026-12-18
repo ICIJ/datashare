@@ -1049,6 +1049,55 @@ public class ElasticsearchIndexerTest {
         assertThat(mapping).contains("entity_properties");
     }
 
+    private static final String ENTITY_WITH_SOURCE_DOCUMENTS = """
+            {"entityId":"person-1","sourceDocuments":{
+              "path":["/data/leak/emails/a.pdf"],
+              "dirname":["/data/leak/emails"],
+              "contentType":["application/pdf"],
+              "language":["FRENCH"],
+              "extractionLevel":[1],
+              "extractionDate":["2020-07-08T12:13:14.000Z"],
+              "metadata":{"tika_metadata_dcterms_created":["2019-03-04T05:06:07Z","not a date"]}}}""";
+
+    @Test
+    public void test_the_entities_index_filters_on_every_source_document_field() throws Exception {
+        indexer.createEntitiesIndex("prj-entities");
+        indexer.executeRaw("PUT", "prj-entities.entities/_doc/1?refresh=true", ENTITY_WITH_SOURCE_DOCUMENTS);
+
+        assertThat(searchEntities(term("sourceDocuments.path", "\"/data/leak/emails/a.pdf\""))).contains("person-1");
+        assertThat(searchEntities(term("sourceDocuments.dirname", "\"/data/leak/emails\""))).contains("person-1");
+        assertThat(searchEntities(term("sourceDocuments.dirname.tree", "\"/data/leak\""))).contains("person-1");
+        assertThat(searchEntities(term("sourceDocuments.contentType", "\"application/pdf\""))).contains("person-1");
+        assertThat(searchEntities(term("sourceDocuments.language", "\"FRENCH\""))).contains("person-1");
+        assertThat(searchEntities(term("sourceDocuments.extractionLevel", "1"))).contains("person-1");
+        assertThat(searchEntities(range("sourceDocuments.extractionDate", "2020-07-01T00:00:00.000Z"))).contains("person-1");
+        assertThat(searchEntities(range("sourceDocuments.metadata.tika_metadata_dcterms_created", "2019-01-01")))
+                .contains("person-1");
+    }
+
+    @Test
+    public void test_the_entities_index_counts_entities_per_directory() throws Exception {
+        indexer.createEntitiesIndex("prj-entities");
+        indexer.executeRaw("PUT", "prj-entities.entities/_doc/1?refresh=true", ENTITY_WITH_SOURCE_DOCUMENTS);
+
+        String counted = searchEntities(
+                "{\"size\":0,\"aggs\":{\"dirs\":{\"terms\":{\"field\":\"sourceDocuments.dirname.tree\"}}}}");
+
+        assertThat(counted).contains("\"key\":\"/data/leak\",\"doc_count\":1");
+    }
+
+    private String searchEntities(String body) throws IOException {
+        return indexer.executeRaw("POST", "prj-entities.entities/_search", body);
+    }
+
+    private static String term(String field, String jsonValue) {
+        return "{\"query\":{\"term\":{\"" + field + "\":" + jsonValue + "}}}";
+    }
+
+    private static String range(String field, String from) {
+        return "{\"query\":{\"range\":{\"" + field + "\":{\"gte\":\"" + from + "\"}}}}";
+    }
+
     @Test
     public void test_create_index_adds_the_qr_codes_mapping_to_an_existing_index() throws Exception {
         String index = ElasticsearchRule.generateIndexName();
