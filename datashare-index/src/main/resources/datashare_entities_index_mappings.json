@@ -35,6 +35,26 @@
     "documentIds": { "type": "keyword" },
     "createdAt": { "type": "date" },
     "creators": { "type": "keyword" },
+    "sourceDocuments": {
+      "properties": {
+        "path": { "type": "keyword" },
+        "dirname": {
+          "type": "keyword",
+          "fields": {
+            "tree": { "type": "text", "analyzer": "path_analyzer", "fielddata": true }
+          }
+        },
+        "contentType": { "type": "keyword" },
+        "language": { "type": "keyword" },
+        "extractionLevel": { "type": "integer" },
+        "extractionDate": { "type": "date", "format": "date_time" },
+        "metadata": {
+          "properties": {
+            "tika_metadata_dcterms_created": { "type": "date", "ignore_malformed": true }
+          }
+        }
+      }
+    },
     "propertiesAll": {
       "type": "text",
       "analyzer": "folding"

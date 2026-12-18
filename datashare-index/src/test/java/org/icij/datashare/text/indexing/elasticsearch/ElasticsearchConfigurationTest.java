@@ -132,4 +132,23 @@ public class ElasticsearchConfigurationTest {
         assertThat(qrCodes.at("/type").asText()).isEqualTo("text");
         assertThat(qrCodes.at("/fields/keyword/type").asText()).isEqualTo("keyword");
     }
+
+    @Test
+    public void test_the_entities_index_splits_directories_on_the_platform_separator() throws Exception {
+        JsonNode linux = entitiesBody(ElasticsearchConfiguration.ENTITIES_SETTINGS_RESOURCE_NAME);
+        JsonNode windows = entitiesBody(ElasticsearchConfiguration.ENTITIES_SETTINGS_RESOURCE_NAME_WINDOWS);
+
+        assertThat(linux.at("/settings/analysis/tokenizer/path_tokenizer/delimiter").asText()).isEqualTo("/");
+        assertThat(windows.at("/settings/analysis/tokenizer/path_tokenizer/delimiter").asText()).isEqualTo("\\");
+        assertThat(windows.at("/settings/analysis/tokenizer/path_tokenizer/replacement").asText()).isEqualTo("\\");
+        String windowsFolding = windows.at("/settings/analysis/analyzer/folding").toString();
+        String linuxFolding = linux.at("/settings/analysis/analyzer/folding").toString();
+        assertThat(windowsFolding).isEqualTo(linuxFolding);
+    }
+
+    private static JsonNode entitiesBody(String settingsResource) throws Exception {
+        String body = ElasticsearchConfiguration.createIndexBody(
+                ElasticsearchConfiguration.ENTITIES_MAPPING_RESOURCE_NAME, settingsResource);
+        return JsonObjectMapper.getMapper().readTree(body);
+    }
 }

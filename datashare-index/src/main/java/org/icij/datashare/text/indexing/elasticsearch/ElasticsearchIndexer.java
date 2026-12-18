@@ -60,6 +60,7 @@ import static java.lang.String.format;
 import static java.util.Arrays.stream;
 import static java.util.Optional.ofNullable;
 import static java.util.stream.Collectors.toList;
+import static org.apache.commons.lang3.SystemUtils.IS_OS_WINDOWS;
 import static org.icij.datashare.json.JsonObjectMapper.getJson;
 import static org.icij.datashare.json.JsonObjectMapper.getParent;
 import static org.icij.datashare.json.JsonObjectMapper.getRoot;
@@ -699,9 +700,11 @@ public class ElasticsearchIndexer implements Indexer {
 
     @Override
     public boolean createEntitiesIndex(String projectId) {
+        String settingsResource = IS_OS_WINDOWS ? ElasticsearchConfiguration.ENTITIES_SETTINGS_RESOURCE_NAME_WINDOWS :
+                                  ElasticsearchConfiguration.ENTITIES_SETTINGS_RESOURCE_NAME;
         return ElasticsearchConfiguration.createIndex(client, Project.entitiesIndex(projectId),
                                                       ElasticsearchConfiguration.ENTITIES_MAPPING_RESOURCE_NAME,
-                                                      ElasticsearchConfiguration.ENTITIES_SETTINGS_RESOURCE_NAME);
+                                                      settingsResource);
     }
 
     private static String baseProject(String entitiesIndexName) {
