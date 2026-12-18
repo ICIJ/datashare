@@ -32,6 +32,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
@@ -129,6 +130,22 @@ public class JooqStatementRepositoryTest {
         assertThat(entity.creators()).isEmpty();
         assertThat(entity.createdAt()).isEqualTo(time.now);
         assertThat(repository.entities("prj", Stream::toList).get(0).creators()).isEmpty();
+    }
+
+    @Test
+    public void test_the_creation_date_survives_a_non_utc_default_zone() {
+        TimeZone previous = TimeZone.getDefault();
+        TimeZone paris = TimeZone.getTimeZone("Europe/Paris");
+        try {
+            TimeZone.setDefault(paris);
+            replaceAs("alice", "s1", statementOn("s1", "name", "Ada"));
+
+            ModelEntity entity = repository.entity("prj", "e-1").orElseThrow();
+
+            assertThat(entity.createdAt()).isEqualTo(time.now);
+        } finally {
+            TimeZone.setDefault(previous);
+        }
     }
 
     @Test
