@@ -80,4 +80,16 @@ public class StructuredEntityTest {
 
         assertThat(JsonObjectMapper.getObject(json, StructuredEntity.class)).isEqualTo(StructuredEntity.from(datedSource));
     }
+
+    @Test
+    public void test_serializes_the_source_documents_under_their_own_key() {
+        SourceDocuments none = SourceDocuments.of(List.of());
+        StructuredEntity entity = StructuredEntity.from(bareKeyedSource).withSourceDocuments(none);
+
+        Map<String, Object> json = JsonObjectMapper.getJson(entity);
+
+        assertThat(entity.sourceDocuments()).isEqualTo(none);
+        assertThat(entity.entityId()).isEqualTo("person-1");
+        assertThat(((Map<?, ?>) json.get("sourceDocuments")).get("path")).isEqualTo(List.of());
+    }
 }
