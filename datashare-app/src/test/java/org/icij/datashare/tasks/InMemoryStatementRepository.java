@@ -20,6 +20,7 @@ import static java.util.stream.Collectors.toList;
 
 public class InMemoryStatementRepository implements StatementRepository {
     final Map<String, Statement> stored = new LinkedHashMap<>();
+    final List<String> writers = new ArrayList<>();
 
     @Override
     public int save(String projectId, String runId, Stream<Statement> statements) {
@@ -43,6 +44,7 @@ public class InMemoryStatementRepository implements StatementRepository {
     public Replaced replace(String projectId, String runId, String userId, String documentId, String sheet,
                             Stream<Statement> statements, boolean verbatimIds,
                             Runnable beforeCommit) {
+        writers.add(userId);
         String section = Statement.Provenance.sheetOrEmpty(sheet);
         Map<String, Statement> before = new LinkedHashMap<>(stored);
         int retracted = 0;
