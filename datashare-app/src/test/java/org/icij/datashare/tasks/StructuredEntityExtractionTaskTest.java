@@ -130,6 +130,20 @@ public class StructuredEntityExtractionTaskTest {
     }
 
     @Test
+    public void test_writes_the_statements_under_the_user_who_ran_the_task() throws Exception {
+        source("companies.csv", "text/csv", "id,name\n1,ACME\n");
+        stored(mapping("m1"));
+        Task<StructuredEntityExtractionResult> taskView = new Task<>(
+                StructuredEntityExtractionTask.class.getName(), User.localUser("alice", List.of("prj")),
+                Map.of("defaultProject", "prj", "mappingId", "m1"));
+
+        new StructuredEntityExtractionTask(indexer, statements, service, new PropertiesProvider(), taskView,
+                                           done -> null).call();
+
+        assertThat(statements.writers).containsExactly("alice");
+    }
+
+    @Test
     public void test_refuses_a_member_running_someone_else_mapping() throws Exception {
         Authorizer authorizer = new Authorizer(mock(CasbinRuleAdapter.class));
         authorizer.addRoleForUserInProject(User.localUser("jane"), Role.PROJECT_MEMBER, Domain.DEFAULT,
