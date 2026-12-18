@@ -21,8 +21,9 @@ import org.jooq.tools.jdbc.JDBCUtils;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Iterator;
@@ -308,7 +309,8 @@ public class JooqStatementRepository implements StatementRepository {
     }
 
     private static LocalDateTime now() {
-        return new Timestamp(DatashareTime.getInstance().currentTimeMillis()).toLocalDateTime();
+        Instant now = Instant.ofEpochMilli(DatashareTime.getInstance().currentTimeMillis());
+        return LocalDateTime.ofInstant(now, ZoneOffset.UTC);
     }
 
     private DSLContext create() {
@@ -323,8 +325,8 @@ public class JooqStatementRepository implements StatementRepository {
             throw new DataAccessException("statement '" + row.get(STATEMENT.ID) + "' holds property '" + property +
                                           "', which is not namespaced under its model '" + model + "'");
         }
-        Timestamp written = Timestamp.valueOf(row.get(STATEMENT.WRITTEN_AT));
-        Date writtenAt = new Date(written.getTime());
+        Instant written = row.get(STATEMENT.WRITTEN_AT).toInstant(ZoneOffset.UTC);
+        Date writtenAt = Date.from(written);
         return new Row(new Statement(row.get(STATEMENT.ID), model, row.get(STATEMENT.ENTITY_ID),
                                      row.get(STATEMENT.ENTITY_TYPE), property.substring(prefix.length()),
                                      row.get(STATEMENT.VALUE), null,

@@ -139,6 +139,7 @@ public class JooqStatementRepositoryTest {
         try {
             TimeZone.setDefault(paris);
             replaceAs("alice", "s1", statementOn("s1", "name", "Ada"));
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
 
             ModelEntity entity = repository.entity("prj", "e-1").orElseThrow();
 
