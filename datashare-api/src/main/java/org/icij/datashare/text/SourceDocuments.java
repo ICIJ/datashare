@@ -16,6 +16,8 @@ public record SourceDocuments(Set<String> path, Set<String> dirname, Set<String>
         pattern = "yyyy-MM-dd'T'HH:mm:ss.SSSXXX") Set<Date> extractionDate, Map<String, Set<String>> metadata) {
     private static final String CREATION_DATE = "tika_metadata_dcterms_created";
 
+    /** Folds the documents an entity was found in: a missing value adds nothing rather than a null, and
+     *  {@code metadata} carries only the creation date, the one metadata field the entity filters use. */
     public static SourceDocuments of(Collection<Document> documents) {
         Set<String> path = distinct(documents, document -> Objects.toString(document.getPath(), null));
         Set<String> dirname = distinct(documents, document -> Objects.toString(document.getDirname(), null));
@@ -23,26 +25,37 @@ public record SourceDocuments(Set<String> path, Set<String> dirname, Set<String>
         Set<Language> language = distinct(documents, Document::getLanguage);
         Set<Short> extractionLevel = distinct(documents, Document::getExtractionLevel);
         Set<Date> extractionDate = distinct(documents, Document::getExtractionDate);
-        Set<String> creationDate = distinct(documents, SourceDocuments::creationDate);
+        Set<String> creationDate = distinctValues(documents, SourceDocuments::creationDates);
         Map<String, Set<String>> metadata = Map.of(CREATION_DATE, creationDate);
         return new SourceDocuments(path, dirname, contentType, language, extractionLevel, extractionDate, metadata);
     }
 
-    private static String creationDate(Document document) {
+    // extract writes an array when Tika reports several creation dates for one file, and the documents
+    // index keeps them all, so every one of them has to match the entity too.
+    private static List<String> creationDates(Document document) {
         Map<String, Object> metadata = document.getMetadata();
         if (metadata == null) {
-            return null;
+            return List.of();
         }
         Object value = metadata.get(CREATION_DATE);
         if (value instanceof List<?> values) {
-            value = values.isEmpty() ? null : values.get(0);
+            return values.stream().filter(Objects::nonNull).map(Object::toString).toList();
         }
-        return Objects.toString(value, null);
+        if (value == null) {
+            return List.of();
+        }
+        return List.of(value.toString());
     }
 
     private static <T> Set<T> distinct(Collection<Document> documents, Function<Document, T> value) {
         Set<T> values = new LinkedHashSet<>();
         documents.stream().map(value).filter(Objects::nonNull).forEach(values::add);
         return values;
+    }
+
+    private static <T> Set<T> distinctValues(Collection<Document> documents, Function<Document, List<T>> values) {
+        Set<T> distinct = new LinkedHashSet<>();
+        documents.stream().map(values).forEach(distinct::addAll);
+        return distinct;
     }
 }
