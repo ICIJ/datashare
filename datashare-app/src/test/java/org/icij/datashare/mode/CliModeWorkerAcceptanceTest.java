@@ -39,7 +39,7 @@ public class CliModeWorkerAcceptanceTest {
                                 "dataDir", "/tmp",
                                 "mode", "TASK_WORKER",
                                 "redisPoolSize", "4",
-                                "batchQueueType", QueueType.REDIS.name(),
+                                "taskManager", QueueType.REDIS.name(),
                                 "redisAddress", EnvUtils.resolveUri("redis", "redis://redis:6379")
                         ))
                 }
