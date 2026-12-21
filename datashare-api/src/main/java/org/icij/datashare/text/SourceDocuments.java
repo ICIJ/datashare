@@ -1,6 +1,7 @@
 package org.icij.datashare.text;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
 import java.util.LinkedHashSet;
@@ -40,7 +41,13 @@ public record SourceDocuments(Set<String> dirname, Set<String> contentType, Set<
         }
         Object value = metadata.get(CREATION_DATE);
         if (value instanceof List<?> values) {
-            return values.stream().filter(Objects::nonNull).map(Object::toString).toList();
+            List<String> dates = new ArrayList<>();
+            for (Object date : values) {
+                if (date != null) {
+                    dates.add(date.toString());
+                }
+            }
+            return dates;
         }
         if (value == null) {
             return List.of();
@@ -50,13 +57,21 @@ public record SourceDocuments(Set<String> dirname, Set<String> contentType, Set<
 
     private static <T> Set<T> distinct(Collection<Document> documents, Function<Document, T> value) {
         Set<T> values = new LinkedHashSet<>();
-        documents.stream().map(value).filter(Objects::nonNull).forEach(values::add);
+        for (Document document : documents) {
+            T found = value.apply(document);
+            if (found != null) {
+                values.add(found);
+            }
+        }
         return values;
     }
 
     private static <T> Set<T> distinctValues(Collection<Document> documents, Function<Document, List<T>> values) {
         Set<T> distinct = new LinkedHashSet<>();
-        documents.stream().map(values).forEach(distinct::addAll);
+        for (Document document : documents) {
+            List<T> found = values.apply(document);
+            distinct.addAll(found);
+        }
         return distinct;
     }
 }
