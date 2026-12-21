@@ -2,8 +2,6 @@ package org.icij.datashare.cli;
 
 import joptsimple.OptionException;
 import org.junit.Rule;
-import org.junit.Before;
-import org.junit.After;
 import org.junit.Test;
 import org.junit.contrib.java.lang.system.ExpectedSystemExit;
 import org.junit.rules.TemporaryFolder;
@@ -25,16 +23,6 @@ public class DatashareCliTest {
     public final ExpectedSystemExit exit = ExpectedSystemExit.none();
     @Rule
     public final TemporaryFolder tmp = new TemporaryFolder();
-
-    @Before
-    public void setUp() {
-        System.setProperty("user.home", "/home/datashare");
-    }
-
-    @After
-    public void tearDown() {
-        System.clearProperty("user.home");
-    }
 
     @Test
     public void test_web_opt() {

@@ -1,8 +1,6 @@
 package org.icij.datashare.cli.command;
 
 import org.icij.datashare.cli.CliExitException;
-import org.junit.After;
-import org.junit.Before;
 import picocli.CommandLine;
 
 import java.io.ByteArrayOutputStream;
@@ -14,16 +12,6 @@ import java.util.Properties;
  * this so the picocli wiring lives in one place.
  */
 abstract class AbstractDatashareCommandTest {
-
-    @Before
-    public void setUp() {
-        System.setProperty("user.home", "/home/datashare");
-    }
-
-    @After
-    public void tearDown() {
-        System.clearProperty("user.home");
-    }
 
     protected Properties parse(String... args) {
         DatashareCommand cmd = new DatashareCommand();

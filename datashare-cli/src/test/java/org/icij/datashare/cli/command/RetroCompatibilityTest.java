@@ -1,8 +1,6 @@
 package org.icij.datashare.cli.command;
 
 import org.icij.datashare.cli.DatashareCli;
-import org.junit.Before;
-import org.junit.After;
 import org.junit.Test;
 import picocli.CommandLine;
 
@@ -18,16 +16,6 @@ import static org.icij.datashare.cli.DatashareCliOptions.DEFAULT_PARALLELISM;
  * invocations.
  */
 public class RetroCompatibilityTest {
-
-    @Before
-    public void setUp() {
-        System.setProperty("user.home", "/home/datashare");
-    }
-
-    @After
-    public void tearDown() {
-        System.clearProperty("user.home");
-    }
 
     private Properties parseLegacy(String... args) {
         DatashareCli cli = new DatashareCli();

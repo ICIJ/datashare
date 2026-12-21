@@ -94,7 +94,7 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <argLine>-Djava.security.manager=allow --add-opens java.base/java.lang=ALL-UNNAMED</argLine>
+                    <argLine>-Djava.security.manager=allow --add-opens java.base/java.lang=ALL-UNNAMED -Duser.home=/home/datashare</argLine>
                 </configuration>
             </plugin>
             <plugin>

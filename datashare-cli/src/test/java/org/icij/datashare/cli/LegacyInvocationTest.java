@@ -1,7 +1,5 @@
 package org.icij.datashare.cli;
 
-import org.junit.After;
-import org.junit.Before;
 import org.junit.Test;
 
 import java.nio.file.Path;
@@ -25,16 +23,6 @@ public class LegacyInvocationTest {
         DatashareCli cli = new DatashareCli();
         cli.parseArguments(args);
         return cli.properties;
-    }
-
-    @Before
-    public void setUp() {
-        System.setProperty("user.home", "/home/datashare");
-    }
-
-    @After
-    public void tearDown() {
-        System.clearProperty("user.home");
     }
 
     @Test
