@@ -125,7 +125,6 @@ public class EntitiesIndexRebuilder {
     private static StructuredEntity withSourceDocuments(ModelEntity model, Map<String, Document> documents) {
         List<Document> found = model.documentIds().stream().map(documents::get).filter(Objects::nonNull).toList();
         SourceDocuments sourceDocuments = SourceDocuments.of(found);
-        StructuredEntity entity = StructuredEntity.from(model);
-        return entity.withSourceDocuments(sourceDocuments);
+        return StructuredEntity.from(model, sourceDocuments);
     }
 }
