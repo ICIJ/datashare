@@ -1,6 +1,7 @@
 package org.icij.datashare.text.artifact;
 
 import org.icij.datashare.text.Document;
+import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
 import java.io.IOException;
 import java.util.List;
 
@@ -14,15 +15,17 @@ import java.util.List;
  *  produced by the ARTIFACT stage, not here. */
 public class ManifestRecorder {
     private final ManifestRepository repository;
+    private final ArtifactPath location;
     private final String project;
     private final boolean force;
     private final boolean rawSelected;
     private final String taskId;
     private final RawArtifact raw = new RawArtifact();
 
-    public ManifestRecorder(ManifestRepository repository, String project, List<Artifact> selected, boolean force,
-                            String taskId) {
+    public ManifestRecorder(ManifestRepository repository, ArtifactPath location, String project,
+                            List<Artifact> selected, boolean force, String taskId) {
         this.repository = repository;
+        this.location = location;
         this.project = project;
         this.force = force;
         this.taskId = taskId;
@@ -39,7 +42,7 @@ public class ManifestRecorder {
         // Before skip-if-current, as in ArtifactProducer.isCurrent: nothing is current until its payload is
         // confirmed. Skipping here leaves the document to a later ARTIFACT run rather than recording a
         // permanent false-COMPLETE.
-        if (repository.isPayloadMissing(project, document.getId(), ArtifactType.RAW, entry)) {
+        if (raw.isPayloadMissing(location.docDir(project, document.getId()), entry)) {
             return;
         }
         if (!force) {

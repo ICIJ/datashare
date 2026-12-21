@@ -12,6 +12,8 @@ import java.util.Map;
 import static org.fest.assertions.Assertions.assertThat;
 
 public class ArtifactPayloadTest {
+    private static final RawArtifact RAW = new RawArtifact();
+    private static final StructureArtifact STRUCTURE = new StructureArtifact(false, org.icij.datashare.cli.OcrStrategy.AUTO);
     @Rule public TemporaryFolder dir = new TemporaryFolder();
 
     private static final Map<String, Object> TASK_INPUT = Map.of("type", "raw", "version", 1);
@@ -33,7 +35,7 @@ public class ArtifactPayloadTest {
     public void test_raw_payload_on_disk_is_not_missing() throws Exception {
         writeRawPair();
 
-        assertThat(ArtifactPayload.isMissing(docDir(), ArtifactType.RAW, completeSingleFile())).isFalse();
+        assertThat(RAW.isPayloadMissing(docDir(), completeSingleFile())).isFalse();
     }
 
     @Test
@@ -42,7 +44,7 @@ public class ArtifactPayloadTest {
         // unservable and the document needs re-producing.
         Files.createFile(docDir().resolve(ArtifactPath.RAW_FILE));
 
-        assertThat(ArtifactPayload.isMissing(docDir(), ArtifactType.RAW, completeSingleFile())).isTrue();
+        assertThat(RAW.isPayloadMissing(docDir(), completeSingleFile())).isTrue();
     }
 
     @Test
@@ -51,19 +53,19 @@ public class ArtifactPayloadTest {
         ManifestEntry unstamped = ManifestEntry.singleFile(TASK_INPUT, "image/jpeg", "image2.jpg");
 
         assertThat(unstamped.status()).isNull();
-        assertThat(ArtifactPayload.isMissing(docDir(), ArtifactType.RAW, unstamped)).isTrue();
+        assertThat(RAW.isPayloadMissing(docDir(), unstamped)).isTrue();
     }
 
     @Test
     public void test_an_empty_entry_advertises_no_payload() {
         // A root's raw source is the on-disk original: absence here is not damage to repair, forever.
-        assertThat(ArtifactPayload.isMissing(docDir(), ArtifactType.RAW, ManifestEntry.empty(TASK_INPUT))).isFalse();
-        assertThat(ArtifactPayload.isMissing(docDir(), ArtifactType.STRUCTURE, ManifestEntry.empty(TASK_INPUT))).isFalse();
+        assertThat(RAW.isPayloadMissing(docDir(), ManifestEntry.empty(TASK_INPUT))).isFalse();
+        assertThat(STRUCTURE.isPayloadMissing(docDir(), ManifestEntry.empty(TASK_INPUT))).isFalse();
     }
 
     @Test
     public void test_structure_payload_dir_absent_is_missing() {
-        assertThat(ArtifactPayload.isMissing(docDir(), ArtifactType.STRUCTURE,
+        assertThat(STRUCTURE.isPayloadMissing(docDir(),
                 ManifestEntry.paginated(TASK_INPUT, 2).withTerminalStatus())).isTrue();
     }
 
@@ -73,7 +75,7 @@ public class ArtifactPayloadTest {
         Files.createDirectories(ArtifactPath.payloadDir(docDir(), ArtifactType.STRUCTURE));
         Files.writeString(ArtifactPath.payloadPage(docDir(), ArtifactType.STRUCTURE, 1, "md"), "# Title");
 
-        assertThat(ArtifactPayload.isMissing(docDir(), ArtifactType.STRUCTURE,
+        assertThat(STRUCTURE.isPayloadMissing(docDir(),
                 ManifestEntry.paginated(TASK_INPUT, 2).withTerminalStatus())).isTrue();
     }
 
@@ -82,7 +84,7 @@ public class ArtifactPayloadTest {
         // A Python producer writes manifest.json too, so the count can be absent or nonsensical.
         Files.createDirectories(ArtifactPath.payloadDir(docDir(), ArtifactType.STRUCTURE));
 
-        assertThat(ArtifactPayload.isMissing(docDir(), ArtifactType.STRUCTURE,
+        assertThat(STRUCTURE.isPayloadMissing(docDir(),
                 ManifestEntry.singleFile(TASK_INPUT, "text/markdown", "page-1.md").withTerminalStatus())).isFalse();
     }
 
@@ -92,7 +94,7 @@ public class ArtifactPayloadTest {
         Files.writeString(ArtifactPath.payloadPage(docDir(), ArtifactType.STRUCTURE, 1, "md"), "# Title");
         Files.writeString(ArtifactPath.payloadPage(docDir(), ArtifactType.STRUCTURE, 2, "md"), "# Second");
 
-        assertThat(ArtifactPayload.isMissing(docDir(), ArtifactType.STRUCTURE,
+        assertThat(STRUCTURE.isPayloadMissing(docDir(),
                 ManifestEntry.paginated(TASK_INPUT, 2).withTerminalStatus())).isFalse();
     }
 }

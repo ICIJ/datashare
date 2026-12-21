@@ -1,6 +1,7 @@
 package org.icij.datashare.text.artifact;
 
 import org.icij.datashare.text.Document;
+import java.nio.file.Path;
 import java.util.Map;
 
 /** A derived representation of a document, produced alongside it and stored under its artifact dir.
@@ -24,8 +25,10 @@ public interface Artifact {
         return taskInput();
     }
 
-    /** Produce payload files under context.docArtifactDir() and return the entry to record (without
-     *  status). Return ManifestEntry.empty(taskInput()) when this node has no payload of this type
-     *  (never null — a null would be re-produced on every run). */
+    /** Whether the payload {@code entry} advertises is gone from under {@code docArtifactDir}, which makes
+     *  a recorded entry untrustworthy. The artifact answers because only it knows what a complete payload
+     *  is; it never reads the manifest to do so. */
+    boolean isPayloadMissing(Path docArtifactDir, ManifestEntry entry);
+
     ManifestEntry produce(ArtifactContext context) throws ArtifactException;
 }

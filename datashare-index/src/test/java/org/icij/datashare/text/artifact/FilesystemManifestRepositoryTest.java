@@ -26,7 +26,7 @@ public class FilesystemManifestRepositoryTest {
     }
 
     private Path node() {
-        return ArtifactPath.dir(ArtifactPath.projectRoot(dir.getRoot().toPath(), PROJECT), DOC);
+        return ArtifactPath.of(dir.getRoot().toPath()).docDir(PROJECT, DOC);
     }
 
     private ManifestEntry rawEntry() {

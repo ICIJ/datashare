@@ -1,5 +1,6 @@
 package org.icij.datashare.tasks;
 
+import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -14,7 +15,6 @@ import org.icij.datashare.text.DocReference;
 import org.icij.datashare.text.Document;
 import org.icij.datashare.text.DocumentBuilder;
 import org.icij.datashare.text.Project;
-import org.icij.datashare.text.artifact.ArtifactLocation;
 import org.icij.datashare.text.artifact.FilesystemManifestRepository;
 import org.icij.datashare.text.artifact.ManifestEntry;
 import org.icij.datashare.text.artifact.ManifestEntryStatus;
@@ -39,12 +39,12 @@ public class ArtifactStageTest {
 
     @Test(expected = IllegalArgumentException.class)
     public void test_artifact_stage_no_artifact_directory() {
-        new ArtifactStage(indexer, manifests(), ArtifactLocation.none()).process(List.of(), createCtx(Map.of()));
+        new ArtifactStage(indexer, manifests(), ArtifactPath.none()).process(List.of(), createCtx(Map.of()));
     }
 
     @Test
     public void test_artifact_stage_no_artifact_directory_in_the_location_fails_even_if_the_args_name_one() {
-        ArtifactStage stage = new ArtifactStage(indexer, manifests(), ArtifactLocation.none());
+        ArtifactStage stage = new ArtifactStage(indexer, manifests(), ArtifactPath.none());
 
         IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class, () -> stage.process(
                 List.of(), createCtx(Map.of("artifactDir", tempFolder.getRoot().toString()))));
@@ -168,8 +168,8 @@ public class ArtifactStageTest {
         return new ArtifactStage(indexer, manifests(), location()).process(docRefs, createCtx(options));
     }
 
-    private ArtifactLocation location() {
-        return ArtifactLocation.of(tempFolder.getRoot().toPath());
+    private ArtifactPath location() {
+        return ArtifactPath.of(tempFolder.getRoot().toPath());
     }
 
     private FilesystemManifestRepository manifests() {

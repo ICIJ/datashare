@@ -24,6 +24,10 @@ public class ArtifactRegistryTest {
             return java.util.Map.of("type", type.token());
         }
 
+        public boolean isPayloadMissing(java.nio.file.Path dir, ManifestEntry entry) {
+            return true;
+        }
+
         public ManifestEntry produce(ArtifactContext c) {
             return ManifestEntry.empty(taskInput());
         }

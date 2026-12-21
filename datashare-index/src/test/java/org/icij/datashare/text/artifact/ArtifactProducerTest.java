@@ -44,6 +44,11 @@ public class ArtifactProducerTest {
         CountingArtifact(String type, int version) { this.type = ArtifactType.fromToken(type); this.taskInput = Map.of("type", type, "version", version); }
         public ArtifactType type() { return type; }
         public Map<String, Object> taskInput() { return taskInput; }
+        public boolean isPayloadMissing(Path dir, ManifestEntry entry) {
+            return entry.status() != ManifestEntryStatus.EMPTY && (type == ArtifactType.RAW ?
+                    !Files.exists(dir.resolve(ArtifactPath.RAW_FILE)) || !Files.exists(dir.resolve(ArtifactPath.RAW_SIDECAR_FILE)) :
+                    !Files.exists(ArtifactPath.payloadPage(dir, ArtifactType.STRUCTURE, 1, "md")));
+        }
         public ManifestEntry produce(ArtifactContext ctx) throws ArtifactException {
             if (fail) { throw new ArtifactException("boom", null); }
             produced.incrementAndGet();
@@ -70,7 +75,7 @@ public class ArtifactProducerTest {
 
     private ArtifactContext ctx() {
         Document doc = createDoc(DOC_ID).build();
-        return new ArtifactContext(Project.project("prj"), doc, ArtifactPath.dir(ArtifactPath.projectRoot(dir.getRoot().toPath(), "prj"), DOC_ID), null);
+        return new ArtifactContext(Project.project("prj"), doc, ArtifactPath.of(dir.getRoot().toPath()).docDir("prj", DOC_ID), null);
     }
 
     @Test public void test_produces_and_records_complete_entry() throws Exception {

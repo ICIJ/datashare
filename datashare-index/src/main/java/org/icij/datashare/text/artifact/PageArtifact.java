@@ -25,7 +25,7 @@ import java.util.Map;
 
 /** The page artifact: a document's paginated PLAIN extracted text, written as a single
  *  pages/content.txt whose per-page half-open byte ranges live in the manifest entry. */
-public class PageArtifact implements Artifact {
+public class PageArtifact extends AbstractArtifact {
     private static final ArtifactType TYPE = ArtifactType.PAGE;
     // Tika.getString() returns "Apache Tika <version>"; extract-lib strips the same prefix.
     private static final String TIKA_PREFIX = "Apache Tika";
@@ -35,13 +35,9 @@ public class PageArtifact implements Artifact {
     private final Options<String> extractorOptions;
 
     public PageArtifact(boolean ocr, Options<String> extractorOptions) {
+        super(TYPE);
         this.ocr = ocr;
         this.extractorOptions = extractorOptions;
-    }
-
-    @Override
-    public ArtifactType type() {
-        return TYPE;
     }
 
     @Override
@@ -69,34 +65,26 @@ public class PageArtifact implements Artifact {
     }
 
     @Override
-    public ManifestEntry produce(ArtifactContext context) throws ArtifactException {
+    protected ManifestEntry extract(ArtifactContext context) throws IOException, ArtifactException {
         Document document = context.document();
-        try {
-            List<String> pages = extractPages(document, sourcePath(context));
-            // Nothing to serve and nothing to write: no page divs means no pages, which is what the
-            // live endpoint returns for such a document too. EMPTY is terminal, so the document is
-            // recorded once and not reprocessed on every run.
-            if (pages.isEmpty()) {
-                // An earlier run's content.txt would otherwise stay on disk, described by no manifest
-                // entry and still served by any reader that lists the directory.
-                discardPayload(context.docArtifactDir());
-                return ManifestEntry.empty(taskInput(document));
-            }
-            return ManifestEntry.paginated(taskInput(document), writePages(context, pages));
-        } catch (ArtifactConfigurationException fatal) {
-            // Unchecked, and not an ArtifactException, so the catch-all below would otherwise demote the
-            // fatal bucket to one more per-document failure and drain the queue instead of ending the run.
-            throw fatal;
-        } catch (UnreadableContentException unreadable) {
-            // The producer records this one as processed with no payload too, so the payload goes now.
+        List<String> pages = extractPages(document, sourcePath(context));
+        // Nothing to serve and nothing to write: no page divs means no pages, which is what the
+        // live endpoint returns for such a document too. EMPTY is terminal, so the document is
+        // recorded once and not reprocessed on every run.
+        if (pages.isEmpty()) {
+            // An earlier run's content.txt would otherwise stay on disk, described by no manifest
+            // entry and still served by any reader that lists the directory.
             discardPayload(context.docArtifactDir());
-            throw unreadable;
-        } catch (ArtifactException alreadyClassified) {
-            // Raised by extractPages(), so wrapping it again would only double its message.
-            throw alreadyClassified;
-        } catch (Exception failure) {
-            throw new ArtifactException("page extraction failed for " + document.getId(), failure);
+            return ManifestEntry.empty(taskInput(document));
         }
+        return ManifestEntry.paginated(taskInput(document), writePages(context, pages));
+    }
+
+    // One file for every page, swapped in whole, so its existence answers for the payload: the
+    // per-page offsets live in the entry, and a run that wrote no pages recorded EMPTY.
+    @Override
+    protected boolean payloadMissing(Path docArtifactDir, ManifestEntry entry) {
+        return !Files.exists(ArtifactPath.payloadContent(docArtifactDir, TYPE, "txt"));
     }
 
     // A root's bytes are the original file; an embed's are its own cached raw payload, so an embed
@@ -201,7 +189,7 @@ public class PageArtifact implements Artifact {
         if (failure.getCause() instanceof TikaConfigException) {
             throw new ArtifactConfigurationException(failure.getCause());
         }
-        Throwable unreadable = StructureArtifact.unreadableCause(failure);
+        Throwable unreadable = unreadableCause(failure);
         return unreadable == null ? retryable(document, failure) :
                new UnreadableContentException(document.getId(), unreadable);
     }
@@ -234,12 +222,4 @@ public class PageArtifact implements Artifact {
         });
         return ranges;
     }
-
-    // Losing the payload is the point: it is regenerable, and one the manifest does not account for is
-    // still served by any reader that lists the directory. The whole pages/ dir, since content.txt is
-    // all it holds.
-    private static void discardPayload(Path docArtifactDir) {
-        AtomicDirectorySwap.discard(ArtifactPath.payloadDir(docArtifactDir, TYPE));
-    }
-
 }

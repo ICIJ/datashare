@@ -9,12 +9,6 @@ public class NoopManifestRepository implements ManifestRepository {
         return null;
     }
 
-    /** True: nothing is stored, so nothing is ever present. */
-    @Override
-    public boolean isPayloadMissing(String projectId, String docId, ArtifactType type, ManifestEntry entry) {
-        return true;
-    }
-
     @Override
     public void put(String projectId, String docId, String type, ManifestEntry entry) {
     }

@@ -3,7 +3,6 @@ package org.icij.datashare.text.artifact;
 import org.apache.tika.Tika;
 import org.apache.tika.exception.TikaConfigException;
 import org.apache.tika.exception.TikaException;
-import org.apache.tika.exception.TikaMemoryLimitException;
 import org.apache.tika.parser.pdf.PDFParserConfig;
 import org.icij.datashare.cli.OcrStrategy;
 import org.icij.datashare.text.Document;
@@ -25,26 +24,20 @@ import static org.icij.datashare.text.nlp.DocumentMetadataConstants.RESOURCE_NAM
 
 /** The structure artifact: a per-page Tika rendering written as page-N.xhtml (sanitized, the
  *  source of truth) and page-N.md (derived from it) under the document's structure/ dir. */
-public class StructureArtifact implements Artifact {
+public class StructureArtifact extends AbstractArtifact {
     private static final ArtifactType TYPE = ArtifactType.STRUCTURE;
     // Tika.getString() returns "Apache Tika <version>"; extract-lib strips the same prefix.
     private static final String TIKA_PREFIX = "Apache Tika";
     // Read once: Tika.getString() re-reads a jar resource, and taskInput() is called per document.
     private static final String TIKA_VERSION = Tika.getString().replace(TIKA_PREFIX, "").strip();
-    // The message AutoDetectParser gives a SecureContentHandler refusal (see isZipBombGuard).
-    private static final String ZIP_BOMB_MESSAGE = "Zip bomb detected!";
     private final StructureMarkdownExtractor extractor = new StructureMarkdownExtractor();
     private final boolean ocr;
     private final OcrStrategy ocrStrategy;
 
     public StructureArtifact(boolean ocr, OcrStrategy ocrStrategy) {
+        super(TYPE);
         this.ocr = ocr;
         this.ocrStrategy = ocrStrategy;
-    }
-
-    @Override
-    public ArtifactType type() {
-        return TYPE;
     }
 
     @Override
@@ -85,7 +78,7 @@ public class StructureArtifact implements Artifact {
     }
 
     @Override
-    public ManifestEntry produce(ArtifactContext context) throws ArtifactException {
+    protected ManifestEntry extract(ArtifactContext context) throws Exception {
         try (InputStream source = context.sources().getSource(context.project(), context.document())) {
             // The parser's output is served as it comes, blank pages included: a document indexed without
             // OCR renders its scanned pages empty here too, and "the parser found no text here" is a
@@ -93,20 +86,23 @@ public class StructureArtifact implements Artifact {
             List<Page> pages = parse(source, context.document());
             writePages(context.docArtifactDir(), pages);
             return ManifestEntry.paginated(taskInput(context.document()), pages.size());
-        } catch (ArtifactConfigurationException fatal) {
-            // Unchecked, and not an ArtifactException, so the catch-all below would otherwise demote the
-            // fatal bucket to one more per-document failure and drain the queue instead of ending the run.
-            throw fatal;
-        } catch (UnreadableContentException unreadable) {
-            // The producer records this one as processed with no payload too, so the payload goes now.
-            discardPayload(context.docArtifactDir());
-            throw unreadable;
-        } catch (ArtifactException alreadyClassified) {
-            // Raised by parse(), so wrapping it again would only double its message.
-            throw alreadyClassified;
-        } catch (Exception failure) {
-            throw new ArtifactException("structure extraction failed for " + context.document().getId(), failure);
         }
+    }
+
+    @Override
+    protected boolean payloadMissing(Path docArtifactDir, ManifestEntry entry) {
+        return !Files.exists(lastPageOrDir(docArtifactDir, entry));
+    }
+
+    /** The one path that answers for the whole payload: pages land in a staging directory renamed in one
+     *  move, so a partial write is impossible and a set truncated by discard()'s page-by-page delete
+     *  always loses its last page. The directory instead when the entry advertises no usable count, since
+     *  manifest.json is read from disk and a Python producer writes it too. */
+    private static Path lastPageOrDir(Path docArtifactDir, ManifestEntry entry) {
+        if (entry.pages() == null || entry.pages().total() < 1) {
+            return ArtifactPath.payloadDir(docArtifactDir, TYPE);
+        }
+        return ArtifactPath.payloadPage(docArtifactDir, TYPE, entry.pages().total(), "md");
     }
 
     /**
@@ -142,30 +138,6 @@ public class StructureArtifact implements Artifact {
         }
     }
 
-    // Tika raises its own limits and its zip-bomb guard as the same TikaException the content itself
-    // raises, so the two document-level buckets are told apart here rather than by catch order.
-    static boolean isRetryable(Throwable failure) {
-        return failure instanceof TikaMemoryLimitException || isZipBombGuard(failure);
-    }
-
-    /**
-     * The cause that makes {@code failure} content no parser can read, or null when the failure is worth
-     * another run. Read off the cause chain rather than by catch type, since each producer wraps its parse
-     * failure differently. A TikaConfigException down the chain is this side going wrong for one document
-     * rather than unreadable content, so a run with the configuration fixed still gets to try it.
-     */
-    static Throwable unreadableCause(Throwable failure) {
-        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof TikaConfigException) {
-                return null;
-            }
-            if (cause instanceof TikaException || cause instanceof SAXException) {
-                return isRetryable(cause) ? null : cause;
-            }
-        }
-        return null;
-    }
-
     // The document's own name, from the Tika metadata rather than from the path: an embedded document
     // carries its container's path, so the path would hand a mail attachment's bytes the name of the
     // archive they came out of.
@@ -173,12 +145,6 @@ public class StructureArtifact implements Artifact {
         Map<String, Object> metadata = document.getMetadata();
         Object resourceName = metadata == null ? null : metadata.get(RESOURCE_NAME_KEY);
         return resourceName == null ? null : resourceName.toString();
-    }
-
-    // SecureContentHandler.SecureSAXException is private to Tika and AutoDetectParser converts it into a
-    // plain TikaException, so this message is the only thing left to recognise the guard by.
-    private static boolean isZipBombGuard(Throwable failure) {
-        return failure instanceof TikaException && ZIP_BOMB_MESSAGE.equals(failure.getMessage());
     }
 
     // The swap itself is not structure-specific and lives in AtomicDirectorySwap, which creates the
@@ -190,12 +156,6 @@ public class StructureArtifact implements Artifact {
                 write(staging, index + 1, pages.get(index));
             }
         });
-    }
-
-    // Losing the payload is the point: it is regenerable, and one the manifest does not account for is
-    // still served by any reader that lists the directory.
-    private static void discardPayload(Path docArtifactDir) {
-        AtomicDirectorySwap.discard(ArtifactPath.payloadDir(docArtifactDir, TYPE));
     }
 
     private static void write(Path pagesDir, int pageNumber, Page page) throws IOException {

@@ -12,7 +12,6 @@ import org.icij.datashare.test.LogbackAppenderWrapper;
 import org.icij.datashare.extract.MemoryDocumentCollectionFactory;
 import org.icij.datashare.text.Language;
 import org.icij.datashare.text.indexing.Indexer;
-import org.icij.datashare.text.artifact.ArtifactLocation;
 import org.icij.datashare.text.artifact.NoopManifestRepository;
 import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
 import org.icij.extract.document.DocumentFactory;
@@ -169,7 +168,7 @@ public class IndexTaskTest {
         // the directory is the process's: an artifactDir in the task args is not what the stage uses
         run(Map.of("artifacts", "raw", "artifactDir", "/not/used", "defaultProject", "foo"));
 
-        verify(extractor).setEmbedOutputPath(ArtifactPath.projectRoot(artifactDir.getRoot().toPath(), "foo"));
+        verify(extractor).setEmbedOutputPath(ArtifactPath.of(artifactDir.getRoot().toPath()).projectRoot("foo"));
     }
 
     @Test
@@ -213,7 +212,7 @@ public class IndexTaskTest {
              .add(Paths.get("a-file.txt"));
         new IndexTask(input, new MemoryDocumentCollectionFactory<>(),
                 new StageRegistry().register(new IndexStage(indexer, text -> Language.ENGLISH, extractorFactory, null,
-                        new NoopManifestRepository(), ArtifactLocation.of(artifactDir.getRoot().toPath()))),
+                        new NoopManifestRepository(), ArtifactPath.of(artifactDir.getRoot().toPath()))),
                 new UpstreamGate.Factory(taskRepository), new Task<>(IndexTask.class.getName(), nullUser(), taskArgs),
                 null).call();
     }
