@@ -328,10 +328,12 @@ public class EntitiesIndexRebuilderTest {
         statements.entities.add(found("person-big", bigDocuments));
         statements.entities.add(found("person-after", "doc-b"));
         long budget = 4 * 1024;
+        Indexer counting = spy(indexer);
 
-        int written = new EntitiesIndexRebuilder(indexer, statements, SourceDocumentsFetcher.BATCH_SIZE, budget).rebuild("prj");
+        int written = new EntitiesIndexRebuilder(counting, statements, SourceDocumentsFetcher.BATCH_SIZE, budget).rebuild("prj");
 
         assertThat(written).isEqualTo(3);
+        verify(counting, times(1)).bulkAdd(anyString(), anyList());
         String inPdf = search(term("sourceDocuments.contentType", "\"application/pdf\""));
         assertThat(inPdf).contains("person-before");
         assertThat(inPdf).contains("person-after");
