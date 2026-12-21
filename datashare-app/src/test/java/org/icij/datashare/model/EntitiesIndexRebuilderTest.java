@@ -4,11 +4,15 @@ import co.elastic.clients.elasticsearch._types.Refresh;
 import co.elastic.clients.transport.rest_client.RestClientTransport;
 import org.elasticsearch.client.Request;
 import org.icij.datashare.PropertiesProvider;
+import org.icij.datashare.json.JsonObjectMapper;
 import org.icij.datashare.test.ElasticsearchRule;
 import org.icij.datashare.text.ContentTypeCategory;
 import org.icij.datashare.text.Document;
 import org.icij.datashare.text.Language;
 import org.icij.datashare.text.Project;
+import org.icij.datashare.text.SourceDocuments;
+import org.icij.datashare.text.StructuredEntity;
+import org.icij.datashare.text.indexing.SearchQuery;
 import org.icij.datashare.text.indexing.Indexer;
 import org.icij.datashare.text.indexing.elasticsearch.ElasticsearchIndexer;
 import org.icij.datashare.user.User;
@@ -33,9 +37,12 @@ import static org.fest.assertions.Assertions.assertThat;
 import static org.icij.datashare.text.DocumentBuilder.createDoc;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -307,7 +314,8 @@ public class EntitiesIndexRebuilderTest {
         }
         statements.entities.add(found("person-1", "doc-0", "doc-1", "doc-2", "doc-3", "doc-4"));
         int documentBatchSize = 2;
-        new EntitiesIndexRebuilder(indexer, statements, documentBatchSize, EntitiesIndexRebuilder.BULK_BYTES).rebuild("prj");
+        new EntitiesIndexRebuilder(indexer, statements, documentBatchSize, EntitiesIndexRebuilder.BULK_BYTES,
+                                   EntitiesIndexRebuilder.MAX_SOURCE_DOCUMENTS).rebuild("prj");
 
         for (int i = 0; i < 5; i++) {
             assertThat(search(term("sourceDocuments.dirname", "\"/data/leak/dir-" + i + "\""))).contains("person-1");
@@ -330,7 +338,8 @@ public class EntitiesIndexRebuilderTest {
         long budget = 4 * 1024;
         Indexer counting = spy(indexer);
 
-        int written = new EntitiesIndexRebuilder(counting, statements, SourceDocumentsFetcher.BATCH_SIZE, budget).rebuild("prj");
+        int written = new EntitiesIndexRebuilder(counting, statements, SourceDocumentsFetcher.BATCH_SIZE, budget,
+                                                 EntitiesIndexRebuilder.MAX_SOURCE_DOCUMENTS).rebuild("prj");
 
         assertThat(written).isEqualTo(3);
         verify(counting, times(1)).bulkAdd(anyString(), anyList());
@@ -342,20 +351,105 @@ public class EntitiesIndexRebuilderTest {
     }
 
     @Test
-    public void test_a_chunk_is_split_into_several_bulks_past_the_byte_budget() throws Exception {
-        statements.entities.add(entity("person-1", "Jane Doe"));
-        statements.entities.add(entity("person-2", "John Doe"));
-        statements.entities.add(entity("person-3", "Joe Doe"));
+    public void test_entities_that_fit_the_budget_one_at_a_time_go_in_one_bulk_each() throws Exception {
+        long oneAndAHalfEntities = threeSameSizeEntities() * 3 / 2;
         Indexer counting = spy(indexer);
 
-        int documentBatchSize = 2;
-        long oneBytePerBulk = 1;
-        int written = new EntitiesIndexRebuilder(counting, statements, documentBatchSize, oneBytePerBulk).rebuild("prj");
+        int written = rebuilder(counting, oneAndAHalfEntities).rebuild("prj");
 
         assertThat(written).isEqualTo(3);
         verify(counting, times(3)).bulkAdd(anyString(), anyList());
         assertThat(search("{\"query\":{\"match_all\":{}},\"track_total_hits\":true}"))
                 .contains("\"value\":3,\"relation\":\"eq\"");
+    }
+
+    @Test
+    public void test_entities_that_fit_the_budget_two_at_a_time_share_a_bulk() throws Exception {
+        long twoAndAHalfEntities = threeSameSizeEntities() * 5 / 2;
+        Indexer counting = spy(indexer);
+
+        int written = rebuilder(counting, twoAndAHalfEntities).rebuild("prj");
+
+        assertThat(written).isEqualTo(3);
+        verify(counting, times(2)).bulkAdd(anyString(), anyList());
+    }
+
+    @Test
+    public void test_an_entity_over_the_budget_without_its_source_documents_is_skipped() throws Exception {
+        statements.entities.add(entity("person-small", "Jane Doe"));
+        String hugeName = "x".repeat(8 * 1024);
+        statements.entities.add(entity("person-huge", hugeName));
+        long budget = 4 * 1024;
+        Indexer counting = spy(indexer);
+
+        int written = rebuilder(counting, budget).rebuild("prj");
+
+        assertThat(written).isEqualTo(1);
+        String all = search("{\"query\":{\"match_all\":{}}}");
+        assertThat(all).contains("person-small");
+        assertThat(all).doesNotContain("person-huge");
+    }
+
+    @Test
+    public void test_a_chunk_of_only_skipped_entities_sends_no_bulk() throws Exception {
+        String hugeName = "x".repeat(8 * 1024);
+        statements.entities.add(entity("person-huge", hugeName));
+        long budget = 4 * 1024;
+        Indexer counting = spy(indexer);
+
+        int written = rebuilder(counting, budget).rebuild("prj");
+
+        assertThat(written).isEqualTo(0);
+        verify(counting, never()).bulkAdd(anyString(), anyList());
+    }
+
+    @Test
+    public void test_an_entity_over_the_document_cap_is_indexed_without_fetching_its_documents() throws Exception {
+        addDocument(pdf("doc-a"));
+        addDocument(pdf("doc-b"));
+        addDocument(pdf("doc-c"));
+        statements.entities.add(found("person-many", "doc-a", "doc-b", "doc-c"));
+        int maxSourceDocuments = 2;
+        Indexer counting = spy(indexer);
+        EntitiesIndexRebuilder capped = new EntitiesIndexRebuilder(counting, statements,
+                SourceDocumentsFetcher.BATCH_SIZE, EntitiesIndexRebuilder.BULK_BYTES, maxSourceDocuments);
+
+        int written = capped.rebuild("prj");
+
+        assertThat(written).isEqualTo(1);
+        verify(counting, never()).search(anyList(), eq(Document.class), any(SearchQuery.class));
+        assertThat(search(term("documentIds", "\"doc-c\""))).contains("person-many");
+        assertThat(search(term("sourceDocuments.contentType", "\"application/pdf\""))).doesNotContain("person-many");
+    }
+
+    @Test
+    public void test_an_entity_at_the_document_cap_keeps_its_source_documents() throws Exception {
+        addDocument(pdf("doc-a"));
+        addDocument(pdf("doc-b"));
+        statements.entities.add(found("person-two", "doc-a", "doc-b"));
+        int maxSourceDocuments = 2;
+        EntitiesIndexRebuilder capped = new EntitiesIndexRebuilder(indexer, statements,
+                SourceDocumentsFetcher.BATCH_SIZE, EntitiesIndexRebuilder.BULK_BYTES, maxSourceDocuments);
+
+        capped.rebuild("prj");
+
+        assertThat(search(term("sourceDocuments.contentType", "\"application/pdf\""))).contains("person-two");
+    }
+
+    private long threeSameSizeEntities() throws IOException {
+        ModelEntity first = entity("person-1", "Jane Doe");
+        statements.entities.add(first);
+        statements.entities.add(entity("person-2", "John Doe"));
+        statements.entities.add(entity("person-3", "Joan Doe"));
+        SourceDocuments noDocuments = SourceDocuments.of(List.of());
+        StructuredEntity indexed = StructuredEntity.from(first, noDocuments);
+        byte[] json = JsonObjectMapper.getMapper().writeValueAsBytes(indexed);
+        return json.length;
+    }
+
+    private EntitiesIndexRebuilder rebuilder(Indexer indexer, long bulkBytes) {
+        return new EntitiesIndexRebuilder(indexer, statements, SourceDocumentsFetcher.BATCH_SIZE, bulkBytes,
+                                          EntitiesIndexRebuilder.MAX_SOURCE_DOCUMENTS);
     }
 
     private void addDocument(Document document) throws IOException {
