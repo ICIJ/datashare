@@ -14,12 +14,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
+import static org.icij.datashare.text.indexing.elasticsearch.ElasticsearchConfiguration.INDEX_MAX_RESULT_WINDOW;
 
 /** Reads, from a project's documents index, the documents a chunk of entities was found in, keeping only
  *  the fields {@link org.icij.datashare.text.SourceDocuments} folds. */
 class SourceDocumentsFetcher {
-    // stays under index.max_result_window (10,000), so one search returns every hit of a batch
-    static final int BATCH_SIZE = 10_000;
+    // stays under index.max_result_window, so one search returns every hit of a batch
+    static final int BATCH_SIZE = INDEX_MAX_RESULT_WINDOW;
     private static final String[] SOURCE_FIELDS =
             {"path", "contentType", "language", "extractionLevel", "extractionDate",
                     "metadata.tika_metadata_dcterms_created"};
