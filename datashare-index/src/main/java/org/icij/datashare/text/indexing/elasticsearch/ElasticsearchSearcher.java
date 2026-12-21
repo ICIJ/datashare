@@ -42,8 +42,8 @@ import static org.icij.datashare.text.indexing.elasticsearch.ElasticsearchConfig
 class ElasticsearchSearcher implements Indexer.Searcher {
     private static final Logger LOGGER = LoggerFactory.getLogger(ElasticsearchSearcher.class);
     private static final int TOO_MANY_REQUESTS = 429;
-    private static final int MAX_SCROLL_ATTEMPTS = 5;
-    private static final int FIRST_SCROLL_RETRY_DELAY_MILLIS = 1000;
+    private static final int MAX_ATTEMPTS = 5;
+    private static final int FIRST_RETRY_DELAY_MILLIS = 1000;
     protected final List<String> indexesNames;
     protected final ElasticsearchClient client;
     protected final Class<? extends Entity> cls;
@@ -164,12 +164,13 @@ class ElasticsearchSearcher implements Indexer.Searcher {
     // A circuit breaker 429 rejects the request before it runs, so the scroll cursor has not moved and the
     // same request can be sent again once the heap pressure drops. A 429 from a full search queue is raised
     // on the shard, which frees the scroll: its retry fails with a missing search context instead.
+    // A plain search keeps no state on the server, so resending it is always safe.
     private static <T> T retryingTooManyRequests(IOSupplier<T> call) throws IOException {
         for (int attempt = 1; ; attempt++) {
             try {
                 return call.get();
             } catch (ResponseException e) {
-                if (!isTooManyRequests(e) || attempt == MAX_SCROLL_ATTEMPTS) {
+                if (!isTooManyRequests(e) || attempt == MAX_ATTEMPTS) {
                     throw e;
                 }
                 waitBeforeRetry(attempt, e);
@@ -182,9 +183,9 @@ class ElasticsearchSearcher implements Indexer.Searcher {
     }
 
     private static void waitBeforeRetry(int attempt, ResponseException e) {
-        int delayMillis = FIRST_SCROLL_RETRY_DELAY_MILLIS << (attempt - 1);
+        int delayMillis = FIRST_RETRY_DELAY_MILLIS << (attempt - 1);
         LOGGER.warn("elasticsearch rejected attempt {}/{} with too many requests, retrying in {}ms: {}", attempt,
-                    MAX_SCROLL_ATTEMPTS, delayMillis, e.getMessage());
+                    MAX_ATTEMPTS, delayMillis, e.getMessage());
         try {
             DatashareTime.getInstance().sleep(delayMillis);
         } catch (InterruptedException interrupted) {
