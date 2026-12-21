@@ -31,17 +31,13 @@ public record StructuredEntity(String entityId, String model, String entityType,
     // ModelEntity's keys are bare ("birthDate"): JooqStatementRepository.toRow strips the model
     // prefix a statement's property is stored under. The namespace goes back on here, at the index
     // boundary, rather than in ModelEntity, which TargetModel.validate consumes on the bare form.
-    public static StructuredEntity from(ModelEntity entity) {
+    public static StructuredEntity from(ModelEntity entity, SourceDocuments sourceDocuments) {
         Map<String, List<String>> namespaced = new LinkedHashMap<>();
         entity.properties()
               .forEach((property, values) -> namespaced.put(entity.model() + NAMESPACE_SEPARATOR + property, values));
         return new StructuredEntity(entity.id(), entity.model(), entity.type(), entity.modelVersions(),
-                                    entity.documentIds(), namespaced, entity.createdAt(), entity.creators(), null);
-    }
-
-    public StructuredEntity withSourceDocuments(SourceDocuments sourceDocuments) {
-        return new StructuredEntity(entityId, model, entityType, modelVersions, documentIds, properties, createdAt,
-                                    creators, sourceDocuments);
+                                    entity.documentIds(), namespaced, entity.createdAt(), entity.creators(),
+                                    sourceDocuments);
     }
 
     /** The document id, which the entity id alone cannot be: the statement store emits one entity per

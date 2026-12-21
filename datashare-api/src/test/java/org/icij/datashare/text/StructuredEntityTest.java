@@ -21,7 +21,7 @@ public class StructuredEntityTest {
 
     @Test
     public void test_projects_every_field_of_the_model_entity() {
-        StructuredEntity entity = StructuredEntity.from(bareKeyedSource);
+        StructuredEntity entity = StructuredEntity.from(bareKeyedSource, null);
 
         assertThat(entity.entityId()).isEqualTo("person-1");
         assertThat(entity.getId()).isEqualTo("ftm_person-1");
@@ -35,12 +35,12 @@ public class StructuredEntityTest {
 
     @Test
     public void test_the_index_type_is_the_class_name() {
-        assertThat(JsonObjectMapper.getType(StructuredEntity.from(bareKeyedSource))).isEqualTo("StructuredEntity");
+        assertThat(JsonObjectMapper.getType(StructuredEntity.from(bareKeyedSource, null))).isEqualTo("StructuredEntity");
     }
 
     @Test
     public void test_serializes_the_namespaced_properties_as_written() {
-        Map<String, Object> json = JsonObjectMapper.getJson(StructuredEntity.from(bareKeyedSource));
+        Map<String, Object> json = JsonObjectMapper.getJson(StructuredEntity.from(bareKeyedSource, null));
 
         assertThat(json.get("model")).isEqualTo("ftm");
         assertThat(json.get("entityId")).isEqualTo("person-1");
@@ -51,16 +51,16 @@ public class StructuredEntityTest {
 
     @Test
     public void test_reads_back_the_document_it_wrote() {
-        Map<String, Object> json = JsonObjectMapper.getJson(StructuredEntity.from(bareKeyedSource));
+        Map<String, Object> json = JsonObjectMapper.getJson(StructuredEntity.from(bareKeyedSource, null));
 
         StructuredEntity read = JsonObjectMapper.getObject(json, StructuredEntity.class);
 
-        assertThat(read).isEqualTo(StructuredEntity.from(bareKeyedSource));
+        assertThat(read).isEqualTo(StructuredEntity.from(bareKeyedSource, null));
     }
 
     @Test
     public void test_projects_the_creation_date_and_the_creators() {
-        StructuredEntity entity = StructuredEntity.from(datedSource);
+        StructuredEntity entity = StructuredEntity.from(datedSource, null);
 
         assertThat(entity.createdAt()).isEqualTo(new Date(1_594_210_394_000L));
         assertThat(entity.creators()).containsOnly("alice", "bob");
@@ -68,7 +68,7 @@ public class StructuredEntityTest {
 
     @Test
     public void test_serializes_the_creation_date_as_epoch_milliseconds() {
-        Map<String, Object> json = JsonObjectMapper.getJson(StructuredEntity.from(datedSource));
+        Map<String, Object> json = JsonObjectMapper.getJson(StructuredEntity.from(datedSource, null));
 
         assertThat(json.get("createdAt")).isEqualTo(1_594_210_394_000L);
         assertThat(json.get("creators")).isEqualTo(List.of("alice", "bob"));
@@ -76,15 +76,15 @@ public class StructuredEntityTest {
 
     @Test
     public void test_reads_back_a_dated_document() {
-        Map<String, Object> json = JsonObjectMapper.getJson(StructuredEntity.from(datedSource));
+        Map<String, Object> json = JsonObjectMapper.getJson(StructuredEntity.from(datedSource, null));
 
-        assertThat(JsonObjectMapper.getObject(json, StructuredEntity.class)).isEqualTo(StructuredEntity.from(datedSource));
+        assertThat(JsonObjectMapper.getObject(json, StructuredEntity.class)).isEqualTo(StructuredEntity.from(datedSource, null));
     }
 
     @Test
     public void test_serializes_the_source_documents_under_their_own_key() {
         SourceDocuments none = SourceDocuments.of(List.of());
-        StructuredEntity entity = StructuredEntity.from(bareKeyedSource).withSourceDocuments(none);
+        StructuredEntity entity = StructuredEntity.from(bareKeyedSource, none);
 
         Map<String, Object> json = JsonObjectMapper.getJson(entity);
 
