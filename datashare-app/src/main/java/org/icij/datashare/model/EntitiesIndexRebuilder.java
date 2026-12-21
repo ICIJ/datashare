@@ -14,7 +14,6 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 /** Rebuilds a project's entities index from the statement store, which is the system of record: the
  *  index is a disposable projection and this is the only thing that writes it. */
@@ -23,20 +22,25 @@ public class EntitiesIndexRebuilder {
     private static final int CHUNK_SIZE = 1_000;
     // half of Elasticsearch's default http.max_content_length (100mb), leaving room for the bulk action lines
     static final long BULK_BYTES = 50L * 1024 * 1024;
+    // ten fetch batches: bounds the documents one entity holds in the heap before they are folded
+    static final int MAX_SOURCE_DOCUMENTS = 100_000;
     private final Indexer indexer;
     private final StatementRepository statements;
     private final SourceDocumentsFetcher sourceDocuments;
     private final long bulkBytes;
+    private final int maxSourceDocuments;
 
     public EntitiesIndexRebuilder(Indexer indexer, StatementRepository statements) {
-        this(indexer, statements, SourceDocumentsFetcher.BATCH_SIZE, BULK_BYTES);
+        this(indexer, statements, SourceDocumentsFetcher.BATCH_SIZE, BULK_BYTES, MAX_SOURCE_DOCUMENTS);
     }
 
-    EntitiesIndexRebuilder(Indexer indexer, StatementRepository statements, int documentBatchSize, long bulkBytes) {
+    EntitiesIndexRebuilder(Indexer indexer, StatementRepository statements, int documentBatchSize, long bulkBytes,
+                           int maxSourceDocuments) {
         this.indexer = indexer;
         this.statements = statements;
         this.sourceDocuments = new SourceDocumentsFetcher(indexer, documentBatchSize);
         this.bulkBytes = bulkBytes;
+        this.maxSourceDocuments = maxSourceDocuments;
     }
 
     /** Drops the index and refills it, so an entity that left the store leaves the index too, and
@@ -90,8 +94,18 @@ public class EntitiesIndexRebuilder {
 
     private List<StructuredEntity> withSourceDocuments(String projectId, boolean hasDocuments,
                                                        List<ModelEntity> models) throws IOException {
-        Map<String, Document> documents = hasDocuments ? sourceDocuments.fetch(projectId, models) : Map.of();
-        return models.stream().map(model -> withSourceDocuments(model, documents)).toList();
+        List<ModelEntity> fetchable = new ArrayList<>();
+        for (ModelEntity model : models) {
+            if (model.documentIds().size() <= maxSourceDocuments) {
+                fetchable.add(model);
+            }
+        }
+        Map<String, Document> documents = hasDocuments ? sourceDocuments.fetch(projectId, fetchable) : Map.of();
+        List<StructuredEntity> entities = new ArrayList<>(models.size());
+        for (ModelEntity model : models) {
+            entities.add(withSourceDocuments(model, documents));
+        }
+        return entities;
     }
 
     private int bulkAddUnderBudget(String indexName, List<StructuredEntity> entities) throws IOException {
@@ -107,6 +121,12 @@ public class EntitiesIndexRebuilder {
                         entity.entityId(), entity.documentIds().size(), bulkBytes);
                 entityBytes = sizeOf(entity);
             }
+            if (entityBytes > bulkBytes) {
+                LOGGER.error(
+                        "entity {} is over the {} bytes bulk budget even without its source documents: skipping it",
+                        entity.entityId(), bulkBytes);
+                continue;
+            }
             if (!bulk.isEmpty() && bulkSize + entityBytes > bulkBytes) {
                 written += bulkAdd(indexName, bulk);
                 bulk = new ArrayList<>();
@@ -119,6 +139,9 @@ public class EntitiesIndexRebuilder {
     }
 
     private int bulkAdd(String indexName, List<StructuredEntity> chunk) throws IOException {
+        if (chunk.isEmpty()) {
+            return 0;
+        }
         if (!indexer.bulkAdd(indexName, chunk)) {
             throw new BulkAddRejected(indexName, chunk.size());
         }
@@ -130,8 +153,19 @@ public class EntitiesIndexRebuilder {
         return json.length;
     }
 
-    private static StructuredEntity withSourceDocuments(ModelEntity model, Map<String, Document> documents) {
-        List<Document> found = model.documentIds().stream().map(documents::get).filter(Objects::nonNull).toList();
+    private StructuredEntity withSourceDocuments(ModelEntity model, Map<String, Document> documents) {
+        if (model.documentIds().size() > maxSourceDocuments) {
+            LOGGER.warn("entity {} found in {} documents is over the {} documents cap: skipping its source documents",
+                        model.id(), model.documentIds().size(), maxSourceDocuments);
+            return StructuredEntity.from(model, null);
+        }
+        List<Document> found = new ArrayList<>();
+        for (String documentId : model.documentIds()) {
+            Document document = documents.get(documentId);
+            if (document != null) {
+                found.add(document);
+            }
+        }
         SourceDocuments sourceDocuments = SourceDocuments.of(found);
         return StructuredEntity.from(model, sourceDocuments);
     }
