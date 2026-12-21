@@ -103,7 +103,7 @@ public class EntitiesIndexRebuilder {
             if (entityBytes > bulkBytes) {
                 entity = entity.withoutSourceDocuments();
                 LOGGER.warn(
-                        "entity {} found in {} documents is over the {} bytes bulk budget: indexed without its source documents",
+                        "entity {} found in {} documents is over the {} bytes bulk budget: dropping its source documents",
                         entity.entityId(), entity.documentIds().size(), bulkBytes);
                 entityBytes = sizeOf(entity);
             }
