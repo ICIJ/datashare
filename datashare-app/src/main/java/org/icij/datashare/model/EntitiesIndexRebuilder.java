@@ -54,13 +54,19 @@ public class EntitiesIndexRebuilder {
         indexer.deleteIndex(indexName);
         indexer.createEntitiesIndex(projectId);
         try {
-            return statements.entities(projectId, entities -> index(projectId, hasDocuments, entities.iterator()));
+            return statements.entities(projectId, entities -> {
+                try {
+                    return index(projectId, hasDocuments, entities.iterator());
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
         } catch (UncheckedIOException e) {
             throw e.getCause();
         }
     }
 
-    private int index(String projectId, boolean hasDocuments, Iterator<ModelEntity> entities) {
+    private int index(String projectId, boolean hasDocuments, Iterator<ModelEntity> entities) throws IOException {
         String indexName = Project.entitiesIndex(projectId);
         int written = 0;
         while (entities.hasNext()) {
@@ -80,12 +86,12 @@ public class EntitiesIndexRebuilder {
     }
 
     private List<StructuredEntity> withSourceDocuments(String projectId, boolean hasDocuments,
-                                                       List<ModelEntity> models) {
+                                                       List<ModelEntity> models) throws IOException {
         Map<String, Document> documents = hasDocuments ? sourceDocuments.fetch(projectId, models) : Map.of();
         return models.stream().map(model -> withSourceDocuments(model, documents)).toList();
     }
 
-    private int bulkAddUnderBudget(String indexName, List<StructuredEntity> entities) {
+    private int bulkAddUnderBudget(String indexName, List<StructuredEntity> entities) throws IOException {
         int written = 0;
         List<StructuredEntity> bulk = new ArrayList<>();
         long bulkSize = 0;
@@ -102,24 +108,16 @@ public class EntitiesIndexRebuilder {
         return written + bulkAdd(indexName, bulk);
     }
 
-    private int bulkAdd(String indexName, List<StructuredEntity> chunk) {
-        try {
-            if (!indexer.bulkAdd(indexName, chunk)) {
-                throw new UncheckedIOException(new BulkAddRejected(indexName, chunk.size()));
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+    private int bulkAdd(String indexName, List<StructuredEntity> chunk) throws IOException {
+        if (!indexer.bulkAdd(indexName, chunk)) {
+            throw new BulkAddRejected(indexName, chunk.size());
         }
         return chunk.size();
     }
 
-    private static int sizeOf(StructuredEntity entity) {
-        try {
-            byte[] json = JsonObjectMapper.getMapper().writeValueAsBytes(entity);
-            return json.length;
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+    private static int sizeOf(StructuredEntity entity) throws IOException {
+        byte[] json = JsonObjectMapper.getMapper().writeValueAsBytes(entity);
+        return json.length;
     }
 
     private static StructuredEntity withSourceDocuments(ModelEntity model, Map<String, Document> documents) {
