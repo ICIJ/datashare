@@ -295,7 +295,8 @@ public class EntitiesIndexRebuilderTest {
             addDocument(pdf("doc-" + i));
         }
         statements.entities.add(found("person-1", "doc-0", "doc-1", "doc-2", "doc-3", "doc-4"));
-        new EntitiesIndexRebuilder(indexer, statements, 2, EntitiesIndexRebuilder.BULK_BYTES).rebuild("prj");
+        int documentBatchSize = 2;
+        new EntitiesIndexRebuilder(indexer, statements, documentBatchSize, EntitiesIndexRebuilder.BULK_BYTES).rebuild("prj");
 
         for (int i = 0; i < 5; i++) {
             assertThat(search(term("sourceDocuments.path", "\"/data/leak/emails/doc-" + i + ".pdf\""))).contains("person-1");
@@ -309,7 +310,9 @@ public class EntitiesIndexRebuilderTest {
         statements.entities.add(entity("person-3", "Joe Doe"));
         Indexer counting = spy(indexer);
 
-        int written = new EntitiesIndexRebuilder(counting, statements, 2, 1).rebuild("prj");
+        int documentBatchSize = 2;
+        long oneBytePerBulk = 1;
+        int written = new EntitiesIndexRebuilder(counting, statements, documentBatchSize, oneBytePerBulk).rebuild("prj");
 
         assertThat(written).isEqualTo(3);
         verify(counting, times(3)).bulkAdd(anyString(), anyList());
