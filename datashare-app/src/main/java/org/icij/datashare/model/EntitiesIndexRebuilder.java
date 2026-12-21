@@ -6,6 +6,8 @@ import org.icij.datashare.text.SourceDocuments;
 import org.icij.datashare.text.StructuredEntity;
 import org.icij.datashare.text.Project;
 import org.icij.datashare.text.indexing.Indexer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
@@ -17,6 +19,7 @@ import java.util.Objects;
 /** Rebuilds a project's entities index from the statement store, which is the system of record: the
  *  index is a disposable projection and this is the only thing that writes it. */
 public class EntitiesIndexRebuilder {
+    private static final Logger LOGGER = LoggerFactory.getLogger(EntitiesIndexRebuilder.class);
     private static final int CHUNK_SIZE = 1_000;
     // half of Elasticsearch's default http.max_content_length (100mb), leaving room for the bulk action lines
     static final long BULK_BYTES = 50L * 1024 * 1024;
@@ -97,6 +100,13 @@ public class EntitiesIndexRebuilder {
         long bulkSize = 0;
         for (StructuredEntity entity : entities) {
             int entityBytes = sizeOf(entity);
+            if (entityBytes > bulkBytes) {
+                entity = entity.withoutSourceDocuments();
+                LOGGER.warn(
+                        "entity {} found in {} documents is over the {} bytes bulk budget: indexed without its source documents",
+                        entity.entityId(), entity.documentIds().size(), bulkBytes);
+                entityBytes = sizeOf(entity);
+            }
             if (!bulk.isEmpty() && bulkSize + entityBytes > bulkBytes) {
                 written += bulkAdd(indexName, bulk);
                 bulk = new ArrayList<>();
