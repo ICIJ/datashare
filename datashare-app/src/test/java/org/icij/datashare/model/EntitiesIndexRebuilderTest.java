@@ -315,6 +315,31 @@ public class EntitiesIndexRebuilderTest {
     }
 
     @Test
+    public void test_an_entity_over_the_byte_budget_is_indexed_without_its_source_documents() throws Exception {
+        addDocument(pdf("doc-a"));
+        addDocument(pdf("doc-b"));
+        String[] bigDocuments = new String[3];
+        for (int i = 0; i < 3; i++) {
+            String directory = "/data/leak/" + "x".repeat(2000) + "-" + i;
+            addDocument(createDoc("big-" + i).with(Path.of(directory + "/big-" + i + ".txt")).build());
+            bigDocuments[i] = "big-" + i;
+        }
+        statements.entities.add(found("person-before", "doc-a"));
+        statements.entities.add(found("person-big", bigDocuments));
+        statements.entities.add(found("person-after", "doc-b"));
+        long budget = 4 * 1024;
+
+        int written = new EntitiesIndexRebuilder(indexer, statements, SourceDocumentsFetcher.BATCH_SIZE, budget).rebuild("prj");
+
+        assertThat(written).isEqualTo(3);
+        String inPdf = search(term("sourceDocuments.contentType", "\"application/pdf\""));
+        assertThat(inPdf).contains("person-before");
+        assertThat(inPdf).contains("person-after");
+        assertThat(search(term("sourceDocuments.contentType", "\"text/plain\""))).doesNotContain("person-big");
+        assertThat(search(term("documentIds", "\"big-2\""))).contains("person-big");
+    }
+
+    @Test
     public void test_a_chunk_is_split_into_several_bulks_past_the_byte_budget() throws Exception {
         statements.entities.add(entity("person-1", "Jane Doe"));
         statements.entities.add(entity("person-2", "John Doe"));

@@ -40,6 +40,11 @@ public record StructuredEntity(String entityId, String model, String entityType,
                                     sourceDocuments);
     }
 
+    public StructuredEntity withoutSourceDocuments() {
+        return new StructuredEntity(entityId, model, entityType, modelVersions, documentIds, properties, createdAt,
+                                    creators, null);
+    }
+
     /** The document id, which the entity id alone cannot be: the statement store emits one entity per
      *  (entity id, model) pair, so two models describing the same entity would overwrite each other.
      *  Hidden from the source like {@link NamedEntity#getId()}: it already lives in the _id. */
