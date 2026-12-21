@@ -6,7 +6,6 @@ import org.icij.datashare.text.Document;
 import org.icij.datashare.text.indexing.Indexer;
 import org.icij.datashare.text.indexing.SearchQuery;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -33,7 +32,7 @@ class SourceDocumentsFetcher {
     }
 
     /** The documents by id; an id missing from the index has no entry. */
-    Map<String, Document> fetch(String projectId, List<ModelEntity> models) {
+    Map<String, Document> fetch(String projectId, List<ModelEntity> models) throws IOException {
         List<String> ids = distinctDocumentIds(models);
         Map<String, Document> documents = new HashMap<>();
         for (int from = 0; from < ids.size(); from += batchSize) {
@@ -53,19 +52,15 @@ class SourceDocumentsFetcher {
         return new ArrayList<>(distinct);
     }
 
-    private Stream<? extends Entity> fetchBatch(String projectId, List<String> batch) {
-        try {
-            Map<String, Object> values = Map.of("values", batch);
-            Map<String, Object> ids = Map.of("ids", values);
-            String query = JsonObjectMapper.getMapper().writeValueAsString(ids);
-            SearchQuery searchQuery = new SearchQuery(query);
-            List<String> indices = List.of(projectId);
-            Indexer.Searcher searcher = indexer.search(indices, Document.class, searchQuery);
-            searcher.withSource(SOURCE_FIELDS);
-            searcher.limit(batch.size());
-            return searcher.execute();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+    private Stream<? extends Entity> fetchBatch(String projectId, List<String> batch) throws IOException {
+        Map<String, Object> values = Map.of("values", batch);
+        Map<String, Object> ids = Map.of("ids", values);
+        String query = JsonObjectMapper.getMapper().writeValueAsString(ids);
+        SearchQuery searchQuery = new SearchQuery(query);
+        List<String> indices = List.of(projectId);
+        Indexer.Searcher searcher = indexer.search(indices, Document.class, searchQuery);
+        searcher.withSource(SOURCE_FIELDS);
+        searcher.limit(batch.size());
+        return searcher.execute();
     }
 }
