@@ -13,7 +13,7 @@ import static org.icij.datashare.text.DocumentBuilder.createDoc;
 
 public class SourceDocumentsTest {
     private final Document pdf = createDoc("doc-1").with(Path.of("/data/leak/emails/a.pdf"))
-            .ofContentType("application/pdf").with(Language.FRENCH).withExtractionLevel((short) 1)
+            .ofContentType("application/pdf").with(ContentTypeCategory.DOCUMENT).with(Language.FRENCH).withExtractionLevel((short) 1)
             .extractedAt(new Date(1_594_210_394_000L))
             .with(Map.of("tika_metadata_dcterms_created", "2019-03-04T05:06:07Z")).build();
     private final Document bare = createDoc("doc-2").with(Path.of("/data/leak/notes/b.txt")).with((Language) null)
@@ -26,6 +26,7 @@ public class SourceDocumentsTest {
         assertThat(folded.path()).containsOnly("/data/leak/emails/a.pdf", "/data/leak/notes/b.txt");
         assertThat(folded.dirname()).containsOnly("/data/leak/emails", "/data/leak/notes");
         assertThat(folded.contentType()).containsOnly("application/pdf", "text/plain");
+        assertThat(folded.contentTypeCategory()).containsOnly(ContentTypeCategory.DOCUMENT);
         assertThat(folded.extractionLevel()).containsOnly((short) 0, (short) 1);
         assertThat(folded.extractionDate()).containsOnly(new Date(1_594_210_394_000L));
     }
@@ -66,6 +67,7 @@ public class SourceDocumentsTest {
         Map<String, Object> json = JsonObjectMapper.getMapper().readValue(written, Map.class);
 
         assertThat(json.get("path")).isEqualTo(List.of("/data/leak/emails/a.pdf"));
+        assertThat(json.get("contentTypeCategory")).isEqualTo(List.of("DOCUMENT"));
         assertThat(json.get("language")).isEqualTo(List.of("FRENCH"));
         assertThat(json.get("extractionLevel")).isEqualTo(List.of(1));
         assertThat(json.get("extractionDate")).isEqualTo(List.of("2020-07-08T12:13:14.000Z"));

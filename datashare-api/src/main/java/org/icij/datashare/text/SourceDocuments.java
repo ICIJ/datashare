@@ -11,7 +11,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 /** The distinct values of a set of documents, under the names the documents index gives them. */
-public record SourceDocuments(Set<String> path, Set<String> dirname, Set<String> contentType, Set<Language> language, Set<Short> extractionLevel, @JsonFormat(
+public record SourceDocuments(Set<String> path, Set<String> dirname, Set<String> contentType, Set<ContentTypeCategory> contentTypeCategory, Set<Language> language, Set<Short> extractionLevel, @JsonFormat(
         shape = JsonFormat.Shape.STRING,
         pattern = "yyyy-MM-dd'T'HH:mm:ss.SSSXXX") Set<Date> extractionDate, Map<String, Set<String>> metadata) {
     private static final String CREATION_DATE = "tika_metadata_dcterms_created";
@@ -22,12 +22,14 @@ public record SourceDocuments(Set<String> path, Set<String> dirname, Set<String>
         Set<String> path = distinct(documents, document -> Objects.toString(document.getPath(), null));
         Set<String> dirname = distinct(documents, document -> Objects.toString(document.getDirname(), null));
         Set<String> contentType = distinct(documents, Document::getContentType);
+        Set<ContentTypeCategory> contentTypeCategory = distinct(documents, Document::getContentTypeCategory);
         Set<Language> language = distinct(documents, Document::getLanguage);
         Set<Short> extractionLevel = distinct(documents, Document::getExtractionLevel);
         Set<Date> extractionDate = distinct(documents, Document::getExtractionDate);
         Set<String> creationDate = distinctValues(documents, SourceDocuments::creationDates);
         Map<String, Set<String>> metadata = Map.of(CREATION_DATE, creationDate);
-        return new SourceDocuments(path, dirname, contentType, language, extractionLevel, extractionDate, metadata);
+        return new SourceDocuments(path, dirname, contentType, contentTypeCategory, language, extractionLevel,
+                                   extractionDate, metadata);
     }
 
     // extract writes an array when Tika reports several creation dates for one file, and the documents

@@ -21,7 +21,7 @@ class SourceDocumentsFetcher {
     // stays under index.max_result_window, so one search returns every hit of a batch
     static final int BATCH_SIZE = INDEX_MAX_RESULT_WINDOW;
     private static final String[] SOURCE_FIELDS =
-            {"path", "contentType", "language", "extractionLevel", "extractionDate",
+            {"path", "contentType", "contentTypeCategory", "language", "extractionLevel", "extractionDate",
                     "metadata.tika_metadata_dcterms_created"};
     private final Indexer indexer;
     private final int batchSize;
