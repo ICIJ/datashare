@@ -165,9 +165,9 @@ public class JooqStatementRepository implements StatementRepository {
     // binding its own values, which would not line up with the record's positional binds.
     private static int saveChunk(DSLContext create, Write write, List<Statement> chunk) {
         // The update is conditional so a no-op re-run rewrites nothing: unconditional, every row and
-        // all three of its index entries are rewritten on every re-run, for WRITTEN_AT and RUN_ID
-        // values nothing reads. DO UPDATE ... WHERE needs SQLite 3.24+; the bundled driver carries
-        // 3.40.
+        // all three of its index entries are rewritten on every re-run, and the entity's createdAt and
+        // creators would move to the latest run. DO UPDATE ... WHERE needs SQLite 3.24+; the bundled
+        // driver carries 3.40.
         BatchBindStep batch = create.batch(
                 create.insertInto(STATEMENT).set(row(write, chunk.get(0))).onConflict(STATEMENT.ID, STATEMENT.PRJ_ID)
                       .doUpdate().set(STATEMENT.RUN_ID, DSL.excluded(STATEMENT.RUN_ID))
