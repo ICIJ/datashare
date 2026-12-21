@@ -115,6 +115,8 @@ public interface Indexer extends Closeable {
                                        String targetLanguage) throws IOException;
 
     interface Searcher {
+        /** A searcher built from a JSON query resends a search Elasticsearch rejects with too many requests
+         *  (429), so this can block for about 15s before it fails. */
         Stream<? extends Entity> execute() throws IOException;
 
         Stream<? extends Entity> execute(String stringQuery) throws IOException;
