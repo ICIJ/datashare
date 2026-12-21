@@ -8,10 +8,12 @@ import co.elastic.clients.elasticsearch.core.ScrollResponse;
 import co.elastic.clients.elasticsearch.core.SearchRequest;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.elasticsearch.core.search.TotalHitsRelation;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.elasticsearch.client.ResponseException;
 import org.icij.datashare.test.DatashareTimeRule;
 import org.icij.datashare.text.Document;
+import org.icij.datashare.text.indexing.SearchQuery;
 import org.icij.datashare.time.DatashareTime;
 import org.junit.Rule;
 import org.junit.Test;
@@ -107,6 +109,19 @@ public class ElasticsearchSearcherScrollRetryTest {
         searcher.clearScroll();
 
         verify(client, times(2)).clearScroll(any(ClearScrollRequest.class));
+    }
+
+    @Test
+    public void test_execute_retries_a_json_search_rejected_with_too_many_requests() throws Exception {
+        ResponseException tooManyRequests = responseExceptionWithStatus(429);
+        when(client.search(any(SearchRequest.class), eq(ObjectNode.class)))
+                .thenThrow(tooManyRequests).thenReturn(emptySearchResponse());
+        JsonNode query = new SearchQuery("{\"ids\":{\"values\":[\"doc-1\"]}}").asJson();
+        ElasticsearchSearcher jsonSearcher = new ElasticsearchSearcher(client, List.of("project"), Document.class, query);
+
+        jsonSearcher.execute();
+
+        verify(client, times(2)).search(any(SearchRequest.class), eq(ObjectNode.class));
     }
 
     @Test

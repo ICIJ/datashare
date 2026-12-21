@@ -93,7 +93,9 @@ class ElasticsearchSearcher implements Indexer.Searcher {
     protected Stream<? extends Entity> getStream(String queryBody) throws IOException {
         BoolQuery.Builder boolQueryBuilder = new BoolQuery.Builder().must(m -> m.withJson(new StringReader(queryBody)));
         sourceBuilder.index(indexesNames).query(q -> q.bool(boolQueryBuilder.build()));
-        SearchResponse<ObjectNode> search = client.search(sourceBuilder.build(), ObjectNode.class);
+        SearchRequest searchRequest = sourceBuilder.build();
+        SearchResponse<ObjectNode> search =
+                retryingTooManyRequests(() -> client.search(searchRequest, ObjectNode.class));
         return resultStream(this.cls, () -> search.hits().hits().iterator());
     }
 
