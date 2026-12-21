@@ -23,7 +23,6 @@ public class SourceDocumentsTest {
     public void test_folds_the_distinct_values_of_every_document() {
         SourceDocuments folded = SourceDocuments.of(List.of(pdf, bare));
 
-        assertThat(folded.path()).containsOnly("/data/leak/emails/a.pdf", "/data/leak/notes/b.txt");
         assertThat(folded.dirname()).containsOnly("/data/leak/emails", "/data/leak/notes");
         assertThat(folded.contentType()).containsOnly("application/pdf", "text/plain");
         assertThat(folded.contentTypeCategory()).containsOnly(ContentTypeCategory.DOCUMENT);
@@ -55,7 +54,7 @@ public class SourceDocumentsTest {
     public void test_no_document_folds_to_empty_values() {
         SourceDocuments folded = SourceDocuments.of(List.of());
 
-        assertThat(folded.path()).isEmpty();
+        assertThat(folded.dirname()).isEmpty();
         assertThat(folded.metadata().get("tika_metadata_dcterms_created")).isEmpty();
     }
 
@@ -66,7 +65,7 @@ public class SourceDocumentsTest {
         String written = JsonObjectMapper.getMapper().writeValueAsString(folded);
         Map<String, Object> json = JsonObjectMapper.getMapper().readValue(written, Map.class);
 
-        assertThat(json.get("path")).isEqualTo(List.of("/data/leak/emails/a.pdf"));
+        assertThat(json.containsKey("path")).isFalse();
         assertThat(json.get("contentTypeCategory")).isEqualTo(List.of("DOCUMENT"));
         assertThat(json.get("language")).isEqualTo(List.of("FRENCH"));
         assertThat(json.get("extractionLevel")).isEqualTo(List.of(1));
