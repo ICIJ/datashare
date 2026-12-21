@@ -242,7 +242,6 @@ public class EntitiesIndexRebuilderTest {
         statements.entities.add(found("person-1", "doc-1"));
         rebuilder.rebuild("prj");
 
-        assertThat(search(term("sourceDocuments.path", "\"/data/leak/emails/doc-1.pdf\""))).contains("person-1");
         assertThat(search(term("sourceDocuments.dirname", "\"/data/leak/emails\""))).contains("person-1");
         assertThat(search(term("sourceDocuments.dirname.tree", "\"/data/leak\""))).contains("person-1");
         assertThat(search(term("sourceDocuments.contentType", "\"application/pdf\""))).contains("person-1");
@@ -298,20 +297,20 @@ public class EntitiesIndexRebuilderTest {
         assertThat(rebuilder.rebuild("prj")).isEqualTo(1);
 
         assertThat(search("{\"query\":{\"match_all\":{}}}")).contains("person-1");
-        assertThat(search("{\"query\":{\"exists\":{\"field\":\"sourceDocuments.path\"}}}")).doesNotContain("person-1");
+        assertThat(search("{\"query\":{\"exists\":{\"field\":\"sourceDocuments.dirname\"}}}")).doesNotContain("person-1");
     }
 
     @Test
     public void test_source_documents_are_fetched_beyond_one_batch() throws Exception {
         for (int i = 0; i < 5; i++) {
-            addDocument(pdf("doc-" + i));
+            addDocument(createDoc("doc-" + i).with(Path.of("/data/leak/dir-" + i + "/doc-" + i + ".pdf")).build());
         }
         statements.entities.add(found("person-1", "doc-0", "doc-1", "doc-2", "doc-3", "doc-4"));
         int documentBatchSize = 2;
         new EntitiesIndexRebuilder(indexer, statements, documentBatchSize, EntitiesIndexRebuilder.BULK_BYTES).rebuild("prj");
 
         for (int i = 0; i < 5; i++) {
-            assertThat(search(term("sourceDocuments.path", "\"/data/leak/emails/doc-" + i + ".pdf\""))).contains("person-1");
+            assertThat(search(term("sourceDocuments.dirname", "\"/data/leak/dir-" + i + "\""))).contains("person-1");
         }
     }
 

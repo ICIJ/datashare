@@ -37,7 +37,6 @@
     "creators": { "type": "keyword" },
     "sourceDocuments": {
       "properties": {
-        "path": { "type": "keyword" },
         "dirname": {
           "type": "keyword",
           "fields": {
