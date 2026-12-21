@@ -239,7 +239,7 @@ public class SourceExtractor {
 
     private Path getArtifactPath(Project project) {
         return propertiesProvider.get(DatashareCliOptions.ARTIFACT_DIR_OPT)
-                                 .map(dir -> ArtifactPath.projectRoot(Path.of(dir), project.name)).orElse(null);
+                                 .map(dir -> ArtifactPath.of(Path.of(dir)).projectRoot(project.name)).orElse(null);
     }
 
     private boolean noDigestProject() {

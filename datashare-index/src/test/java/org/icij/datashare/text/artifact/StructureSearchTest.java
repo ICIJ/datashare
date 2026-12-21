@@ -25,17 +25,17 @@ public class StructureSearchTest {
 
     @Before public void setUpReader() {
         manifests = new FilesystemManifestRepository(dir.getRoot().toPath());
-        reader = new ArtifactReader(manifests, dir.getRoot().toPath());
+        reader = new ArtifactReader(manifests, ArtifactPath.of(dir.getRoot().toPath()), PROJECT, DOC);
     }
 
     private StructureSearch markdownSearch() {
-        return new StructureSearch(reader, PROJECT, DOC, "md");
+        return new StructureSearch(reader, "md");
     }
 
     // Written through ArtifactPath, never through an inline page-N format: a duplicated format
     // string would let writer and reader drift together and hide a naming bug from these tests.
     private Path writePages(String extension, String... pages) throws Exception {
-        Path node = ArtifactPath.dir(ArtifactPath.projectRoot(dir.getRoot().toPath(), PROJECT), DOC);
+        Path node = ArtifactPath.of(dir.getRoot().toPath()).docDir(PROJECT, DOC);
         Files.createDirectories(ArtifactPath.payloadDir(node, ArtifactType.STRUCTURE));
         for (int page = 1; page <= pages.length; page++) {
             Files.writeString(ArtifactPath.payloadPage(node, ArtifactType.STRUCTURE, page, extension), pages[page - 1]);
@@ -128,7 +128,7 @@ public class StructureSearchTest {
         // whose every page is unreadable does. Ignoring the budget would answer the three pages
         // instead, which is what this pins. The production budget is ten seconds precisely so it
         // never fires on a real document, which is also why no test can reach it.
-        assertThat(new StructureSearch(reader, PROJECT, DOC, "md", Duration.ZERO)
+        assertThat(new StructureSearch(reader, "md", Duration.ZERO)
                 .search("data")).isNull();
     }
 
@@ -161,7 +161,7 @@ public class StructureSearchTest {
         // Same document, same manifest, only the requested format differs, so the null below can
         // come from nothing but the missing format.
         assertThat(markdownSearch().search("data")).isNotNull();
-        assertThat(new StructureSearch(reader, PROJECT, DOC, "xhtml").search("data")).isNull();
+        assertThat(new StructureSearch(reader, "xhtml").search("data")).isNull();
     }
 
     @Test

@@ -2,6 +2,7 @@ package org.icij.datashare.text.indexing.elasticsearch;
 
 import org.icij.datashare.text.artifact.ArtifactType;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.Locale;
 
 /** Content-addressed on-disk layout for per-document artifacts under artifactDir. */
@@ -13,14 +14,39 @@ public class ArtifactPath {
     public static final String STRUCTURE_DIR = "structure";
     public static final String PAGES_DIR = "pages";
     public static final String PAGES_CONTENT_FILE = "content.txt";
+    private static final ArtifactPath NONE = new ArtifactPath(null);
+    private final Path artifactDir;
 
-    private ArtifactPath() {
+    private ArtifactPath(Path artifactDir) {
+        this.artifactDir = artifactDir;
+    }
+
+    public static ArtifactPath of(Path artifactDir) {
+        return new ArtifactPath(artifactDir);
+    }
+
+    /** No artifactDir is configured. */
+    public static ArtifactPath none() {
+        return NONE;
+    }
+
+    public Optional<Path> artifactDir() {
+        return Optional.ofNullable(artifactDir);
+    }
+
+    public Path requireArtifactDir() {
+        return artifactDir().orElseThrow(() -> new IllegalArgumentException("no artifactDir is configured"));
     }
 
     /** The per-project artifact root under artifactDir. Single home for the dir+project join so the
      *  INDEX stage, the ARTIFACT stage, and the source-extraction read path cannot drift. */
-    public static Path projectRoot(Path artifactDir, String projectName) {
-        return artifactDir.resolve(projectName);
+    public Path projectRoot(String projectName) {
+        return requireArtifactDir().resolve(projectName);
+    }
+
+    /** The content-addressed directory of one document of a project. */
+    public Path docDir(String projectName, String docId) {
+        return dir(projectRoot(projectName), docId);
     }
 
     /** Content-addressed directory for a digest, mirroring extract-lib's raw layout. */

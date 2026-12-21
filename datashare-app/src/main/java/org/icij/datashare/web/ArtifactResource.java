@@ -204,11 +204,11 @@ public class ArtifactResource {
                              document -> sources.source(document, project, serveInline, false));
     }
 
-    // Built per request because artifactDir is read from the properties on each one; the reader holds no
-    // other state. Call after docId() has confirmed artifactDir is set.
-    private ArtifactReader reader() {
-        return new ArtifactReader(manifests,
-                                  Path.of(propertiesProvider.get(DatashareCliOptions.ARTIFACT_DIR_OPT).orElseThrow()));
+    // Built per request because artifactDir is read from the properties on each one. Call after docId()
+    // has confirmed artifactDir is set.
+    private ArtifactReader reader(String project, String docId) {
+        return new ArtifactReader(manifests, ArtifactPath.of(
+                Path.of(propertiesProvider.get(DatashareCliOptions.ARTIFACT_DIR_OPT).orElseThrow())), project, docId);
     }
 
     // Resolves the id of an existing document (the key of its artifact dir), for a route that has already
@@ -260,16 +260,16 @@ public class ArtifactResource {
         if (docId == null) {
             return Payload.notFound();
         }
-        ArtifactReader reader = reader();
-        ManifestEntry entry = reader.servableEntry(project, docId, type);
-        Integer pages = entry == null ? null : reader.servableTotal(project, docId, type, entry);
+        ArtifactReader reader = reader(project, docId);
+        ManifestEntry entry = reader.servableEntry(type);
+        Integer pages = entry == null ? null : reader.servableTotal(type, entry);
         if (pages == null) {
             return Payload.notFound();
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("pages", pages);
         if (!formats.isEmpty()) {
-            body.put("formats", reader.formats(project, docId, type, entry, formats));
+            body.put("formats", reader.formats(type, entry, formats));
         }
         return PayloadFormatter.json(body);
     }
@@ -281,12 +281,12 @@ public class ArtifactResource {
         if (docId == null) {
             return Payload.notFound();
         }
-        ArtifactReader reader = reader();
-        ManifestEntry entry = reader.servableEntry(project, docId, type);
+        ArtifactReader reader = reader(project, docId);
+        ManifestEntry entry = reader.servableEntry(type);
         if (entry == null) {
             return Payload.notFound();
         }
-        byte[] bytes = reader.page(project, docId, type, entry, parsePageNumber(page), extension);
+        byte[] bytes = reader.page(type, entry, parsePageNumber(page), extension);
         if (bytes == null) {
             return Payload.notFound();
         }
@@ -302,7 +302,7 @@ public class ArtifactResource {
         if (docId == null) {
             return Payload.notFound();
         }
-        StructureSearch.Hits hits = new StructureSearch(reader(), project, docId, MARKDOWN).search(query);
+        StructureSearch.Hits hits = new StructureSearch(reader(project, docId), MARKDOWN).search(query);
         return hits == null ? Payload.notFound() : PayloadFormatter.json(hits);
     }
 

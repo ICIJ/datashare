@@ -2,7 +2,6 @@ package org.icij.datashare.text.artifact;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
-import static org.icij.datashare.text.indexing.elasticsearch.ArtifactPath.dir;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.io.IOException;
@@ -18,16 +17,21 @@ import java.util.List;
 public class ArtifactReader {
     private static final Logger LOGGER = LoggerFactory.getLogger(ArtifactReader.class);
     private final ManifestRepository manifests;
-    private final Path artifactDir;
+    private final String project;
+    private final String docId;
+    private final Path docDir;
 
-    /** {@code artifactDir} is where payloads are read from: it must be the one {@code manifests} serves. */
-    public ArtifactReader(ManifestRepository manifests, Path artifactDir) {
+    /** Reads one document's artifacts. {@code paths} is where payloads are read from: it must be the one
+     *  {@code manifests} serves. */
+    public ArtifactReader(ManifestRepository manifests, ArtifactPath paths, String project, String docId) {
         this.manifests = manifests;
-        this.artifactDir = artifactDir;
+        this.project = project;
+        this.docId = docId;
+        this.docDir = paths.docDir(project, docId);
     }
 
-    private Path docDir(String project, String docId) {
-        return dir(ArtifactPath.projectRoot(artifactDir, project), docId);
+    public String docId() {
+        return docId;
     }
 
     /** The type's entry when it exists and is servable, else null. Callers map null to 404 and
@@ -35,12 +39,12 @@ public class ArtifactReader {
      *  (bad syntax, or an unrecognised status) is not servable either: manifest.json is written by
      *  other producers, including datashare-python, so this is the boundary where a malformed one
      *  reads as "not found" rather than propagating as a 500 to whoever asks for a serving read. */
-    public ManifestEntry servableEntry(String project, String docId, ArtifactType type) throws IOException {
+    public ManifestEntry servableEntry(ArtifactType type) throws IOException {
         ManifestEntry entry;
         try {
             entry = manifests.get(project, docId, type.token());
         } catch (JsonProcessingException malformed) {
-            LOGGER.warn("ignoring unreadable manifest for '{}' in {}", type.token(), docDir(project, docId), malformed);
+            LOGGER.warn("ignoring unreadable manifest for '{}' in {}", type.token(), docDir, malformed);
             return null;
         }
         return entry != null && entry.isComplete() ? entry : null;
@@ -56,30 +60,27 @@ public class ArtifactReader {
      * Warned rather than silent: such a manifest is otherwise indistinguishable from a document that
      * has no artifact of this type at all, and the strict-store contract says it is not found.
      */
-    public Integer servableTotal(String project, String docId, ArtifactType type, ManifestEntry entry) {
+    public Integer servableTotal(ArtifactType type, ManifestEntry entry) {
         Pages pages = entry.pages();
         if (pages != null && pages.total() > 0) {
             return pages.total();
         }
         LOGGER.warn("complete '{}' entry in {} advertises no usable page count: its pages block is " +
-                    "absent, renamed, or carries a total below 1", type.token(), docDir(project, docId));
+                    "absent, renamed, or carries a total below 1", type.token(), docDir);
         return null;
     }
 
     /** One page's bytes, or null when the page is out of range or its payload is missing. */
-    public byte[] page(String project, String docId, ArtifactType type, ManifestEntry entry, int page,
-                       String extension) throws IOException {
-        Path docArtifactDir = docDir(project, docId);
-        Integer total = servableTotal(project, docId, type, entry);
+    public byte[] page(ArtifactType type, ManifestEntry entry, int page, String extension) throws IOException {
+        Integer total = servableTotal(type, entry);
         if (total == null || page < 1 || page > total) {
             return null;
         }
         ByteRangePagination byteRanges = byteRanges(entry);
         if (byteRanges != null) {
-            return slice(ArtifactPath.payloadContent(docArtifactDir, type, extension), byteRanges.ranges(), page, type,
-                         total);
+            return slice(ArtifactPath.payloadContent(docDir, type, extension), byteRanges.ranges(), page, type, total);
         }
-        Path file = ArtifactPath.payloadPage(docArtifactDir, type, page, extension);
+        Path file = ArtifactPath.payloadPage(docDir, type, page, extension);
         // Read and let it fail, rather than stat then read: on the shared artifactDir this is
         // deployed on, each is a network round trip, and StructureSearch walks every page, so the
         // pre-check doubled the round trips of a whole scan to learn what the read reports anyway.
@@ -102,13 +103,11 @@ public class ArtifactReader {
 
     /** Which extensions are actually on disk, in the candidate order given. Probes per scheme,
      *  because the two schemes keep an extension in different files. */
-    public List<String> formats(String project, String docId, ArtifactType type, ManifestEntry entry,
-                                Collection<String> candidates) {
-        Path docArtifactDir = docDir(project, docId);
+    public List<String> formats(ArtifactType type, ManifestEntry entry, Collection<String> candidates) {
         boolean byteRanges = byteRanges(entry) != null;
         return candidates.stream().filter(extension -> Files.isReadable(
-                byteRanges ? ArtifactPath.payloadContent(docArtifactDir, type, extension) :
-                ArtifactPath.payloadPage(docArtifactDir, type, 1, extension))).toList();
+                byteRanges ? ArtifactPath.payloadContent(docDir, type, extension) :
+                ArtifactPath.payloadPage(docDir, type, 1, extension))).toList();
     }
 
     // The scheme when it is the byte-range one, else null: every other case (filesystem, or a pages

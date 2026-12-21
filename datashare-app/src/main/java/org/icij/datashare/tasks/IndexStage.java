@@ -18,7 +18,6 @@ import org.icij.datashare.text.DocReference;
 import org.icij.datashare.text.artifact.Artifact;
 import org.icij.datashare.text.artifact.ArtifactRegistry;
 import org.icij.datashare.text.artifact.ArtifactType;
-import org.icij.datashare.text.artifact.ArtifactLocation;
 import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
 import org.icij.datashare.text.artifact.ManifestRepository;
 import org.icij.datashare.text.artifact.NoopManifestRepository;
@@ -55,7 +54,7 @@ public class IndexStage implements StageProcessor<Path, String> {
     private final BiFunction<DocumentFactory, Options<String>, Extractor> extractorFactory;
     private final Function<String, ReportMap> mapFactory;
     private final ManifestRepository manifests;
-    private final ArtifactLocation location;
+    private final ArtifactPath location;
 
     /** What the options of a run say, parsed once per context. */
     private record Config(PropertiesProvider properties, IndexOptions indexOptions, ArtifactOptions artifactOptions) {}
@@ -74,15 +73,14 @@ public class IndexStage implements StageProcessor<Path, String> {
                       BiFunction<DocumentFactory, Options<String>, Extractor> extractorFactory,
                       Function<String, ReportMap> mapFactory) {
         // no location: a run that asks for --artifacts fails loudly, so this default is never a silent drop
-        this(indexer, languageGuesser, extractorFactory, mapFactory, new NoopManifestRepository(),
-             ArtifactLocation.none());
+        this(indexer, languageGuesser, extractorFactory, mapFactory, new NoopManifestRepository(), ArtifactPath.none());
     }
 
     /** @param manifests where the raw entry of --artifacts is recorded; a no-op repository records nothing
      *  @param location the process's artifactDir, which --artifacts requires */
     public IndexStage(Indexer indexer, LanguageGuesser languageGuesser,
                       BiFunction<DocumentFactory, Options<String>, Extractor> extractorFactory,
-                      Function<String, ReportMap> mapFactory, ManifestRepository manifests, ArtifactLocation location) {
+                      Function<String, ReportMap> mapFactory, ManifestRepository manifests, ArtifactPath location) {
         this.manifests = manifests;
         this.location = location;
         this.indexer = indexer;
@@ -194,8 +192,8 @@ public class IndexStage implements StageProcessor<Path, String> {
             if (rawSelected || artifactStageRuns) {
                 extractor.setEmbedOutputPath(projectRoot);
             }
-            return new ManifestRecorder(manifests, artifactOptions.projectName(), selected, artifactOptions.force(),
-                                        taskId);
+            return new ManifestRecorder(manifests, location, artifactOptions.projectName(), selected,
+                                        artifactOptions.force(), taskId);
         }).orElse(null);
     }
 
@@ -207,8 +205,9 @@ public class IndexStage implements StageProcessor<Path, String> {
         if (artifactOptions.artifacts().isEmpty()) {
             return Optional.empty();
         }
-        Path dir = location.dir().orElseThrow(() -> new IllegalArgumentException("--artifacts requires --artifactDir"));
-        return Optional.of(ArtifactPath.projectRoot(dir, artifactOptions.projectName()));
+        Path dir = location.artifactDir()
+                           .orElseThrow(() -> new IllegalArgumentException("--artifacts requires --artifactDir"));
+        return Optional.of(ArtifactPath.of(dir).projectRoot(artifactOptions.projectName()));
     }
 
     private void warnIfParseTimeoutDisabled(IndexOptions indexOptions) {

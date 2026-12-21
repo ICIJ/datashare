@@ -1,6 +1,6 @@
 package org.icij.datashare.tasks;
 
-import org.icij.datashare.text.artifact.ArtifactLocation;
+import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
 import org.icij.datashare.text.artifact.FilesystemManifestRepository;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
@@ -415,7 +415,7 @@ public class ArtifactTaskTest {
     }
 
     private ArtifactTask artifactTask(Task<Long> task, Function<Map<String, Object>, SourceExtractor> extractorFactory) {
-        StageRegistry registry = new StageRegistry().register(new ArtifactStage(mockEs, new FilesystemManifestRepository(artifactDir.getRoot().toPath()), ArtifactLocation.of(artifactDir.getRoot().toPath()), extractorFactory));
+        StageRegistry registry = new StageRegistry().register(new ArtifactStage(mockEs, new FilesystemManifestRepository(artifactDir.getRoot().toPath()), ArtifactPath.of(artifactDir.getRoot().toPath()), extractorFactory));
         return new ArtifactTask(factory, registry, new UpstreamGate.Factory(taskRepository), task, null);
     }
 
@@ -441,6 +441,6 @@ public class ArtifactTaskTest {
     public void setUp() throws Exception {
         initMocks(this);
         mockIndexer = new MockIndexer(mockEs);
-        stageRegistry.register(new ArtifactStage(mockEs, new FilesystemManifestRepository(artifactDir.getRoot().toPath()), ArtifactLocation.of(artifactDir.getRoot().toPath())));
+        stageRegistry.register(new ArtifactStage(mockEs, new FilesystemManifestRepository(artifactDir.getRoot().toPath()), ArtifactPath.of(artifactDir.getRoot().toPath())));
     }
 }

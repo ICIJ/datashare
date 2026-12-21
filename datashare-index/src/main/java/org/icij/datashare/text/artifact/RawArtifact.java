@@ -1,19 +1,21 @@
 package org.icij.datashare.text.artifact;
 
 import org.icij.datashare.text.Document;
+import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 
 /** The raw/source-bytes artifact. extract-lib still writes the raw/raw.json bytes via
  *  SourceExtractor.extractEmbeddedSources; this class orchestrates that and records the entry. */
-public class RawArtifact implements Artifact {
+public class RawArtifact extends AbstractArtifact {
     private static final ArtifactType TYPE = ArtifactType.RAW;
     // Bump this when the raw extraction logic changes, so already-cached entries are
     // recognised as stale (skip-if-current compares the whole task input by value).
     private static final int VERSION = 1;
 
-    @Override
-    public ArtifactType type() {
-        return TYPE;
+    public RawArtifact() {
+        super(TYPE);
     }
 
     @Override
@@ -22,39 +24,49 @@ public class RawArtifact implements Artifact {
     }
 
     @Override
-    public ManifestEntry produce(ArtifactContext context) throws ArtifactException {
+    protected ManifestEntry extract(ArtifactContext context) throws Exception {
         Document document = context.document();
+        ManifestEntry entry = entryFor(document);
         try {
-            ManifestEntry entry = entryFor(document);
-            try {
-                // extract-lib writes the raw/raw.json bytes for the embedded subtree as a side effect.
-                context.sources().extractEmbeddedSources(context.project(), document);
-            } catch (Exception extractionFailure) {
-                // The walk writes as it goes, so it can fail further along the root's tree with this
-                // document's own bytes already written: those bytes are the artifact, and classifying
-                // another node's failure onto this one records "no payload" over a payload that is there,
-                // permanently. A root advertises no payload of its own, so nothing on disk answers for it.
-                if (document.isRootDocument() || ArtifactPayload.isMissing(context.docArtifactDir(), TYPE, entry)) {
-                    throw extractionFailure;
-                }
-                return entry;
-            }
-            // extractAll can return normally without ever writing THIS polled document's bytes: a parse
-            // failure the resilient parser swallows, a mid-walk abort, an OCR-off image... A silent miss
-            // must fail loudly (nbFailed, re-runnable) instead of being recorded as produced.
-            if (ArtifactPayload.isMissing(context.docArtifactDir(), TYPE, entry)) {
-                throw new ArtifactException("raw extraction produced no bytes for " + document.getId(), null);
+            // extract-lib writes the raw/raw.json bytes for the embedded subtree as a side effect.
+            context.sources().extractEmbeddedSources(context.project(), document);
+        } catch (Exception extractionFailure) {
+            // The walk writes as it goes, so it can fail further along the root's tree with this
+            // document's own bytes already written: those bytes are the artifact, and classifying
+            // another node's failure onto this one records "no payload" over a payload that is there,
+            // permanently. A root advertises no payload of its own, so nothing on disk answers for it.
+            if (document.isRootDocument() || isPayloadMissing(context.docArtifactDir(), entry)) {
+                throw extractionFailure;
             }
             return entry;
-        } catch (ArtifactException noRawBytes) {
-            throw noRawBytes;
-        } catch (Exception extractionFailure) {
-            Throwable unreadable = StructureArtifact.unreadableCause(extractionFailure);
-            if (unreadable != null) {
-                throw new UnreadableContentException(document.getId(), unreadable);
-            }
-            throw new ArtifactException("raw extraction failed for " + document.getId(), extractionFailure);
         }
+        // extractAll can return normally without ever writing THIS polled document's bytes: a parse
+        // failure the resilient parser swallows, a mid-walk abort, an OCR-off image... A silent miss
+        // must fail loudly (nbFailed, re-runnable) instead of being recorded as produced.
+        if (isPayloadMissing(context.docArtifactDir(), entry)) {
+            throw new ArtifactException("raw extraction produced no bytes for " + document.getId(), null);
+        }
+        return entry;
+    }
+
+    // Both or neither: SourceExtractor serves the cache only when both are readable, so a pair
+    // half written by a JVM death is unservable.
+    @Override
+    protected boolean payloadMissing(Path docArtifactDir, ManifestEntry entry) {
+        return !Files.exists(docArtifactDir.resolve(ArtifactPath.RAW_FILE)) ||
+               !Files.exists(docArtifactDir.resolve(ArtifactPath.RAW_SIDECAR_FILE));
+    }
+
+    // Nothing to discard: the raw pair is the on-disk cache SourceExtractor serves, not this run's output.
+    @Override
+    protected void discardPayload(Path docArtifactDir) {
+    }
+
+    @Override
+    protected ArtifactException classify(ArtifactContext context, Exception failure) {
+        Throwable unreadable = unreadableCause(failure);
+        return unreadable != null ? new UnreadableContentException(context.document().getId(), unreadable) :
+               super.classify(context, failure);
     }
 
     /** Build the raw manifest entry for an already-extracted document, without touching the

@@ -30,7 +30,7 @@ public class ManifestRecorderTest {
     }
 
     private ManifestRecorder recorder(boolean force) {
-        return new ManifestRecorder(repository, "prj", List.of(raw), force, TASK_ID);
+        return new ManifestRecorder(repository, ArtifactPath.of(tmp.getRoot().toPath()), "prj", List.of(raw), force, TASK_ID);
     }
 
     private Document embedded(String id) {
@@ -140,7 +140,7 @@ public class ManifestRecorderTest {
     @Test
     public void test_no_op_when_raw_not_selected() throws Exception {
         Document doc = embedded(EMBEDDED_ID);
-        ManifestRecorder recorder = new ManifestRecorder(repository, "prj", List.of(), false, TASK_ID);
+        ManifestRecorder recorder = new ManifestRecorder(repository, ArtifactPath.of(tmp.getRoot().toPath()), "prj", List.of(), false, TASK_ID);
 
         recorder.record(doc);
 

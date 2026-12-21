@@ -150,7 +150,7 @@ public class ArtifactProducer {
         }
         // A terminal entry is not proof the payload survived a JVM death mid-swap or a failed restore.
         // Asking the store is what lets a plain re-run repair it, instead of --artifactsForce on the corpus.
-        if (repository.isPayloadMissing(context.project().getName(), context.document().getId(), type, existing)) {
+        if (artifact.isPayloadMissing(context.docArtifactDir(), existing)) {
             LOGGER.warn("'{}' entry for document {} is current but its payload is gone: re-producing", type.token(),
                         context.document().getId());
             return false;

@@ -1,7 +1,7 @@
 package org.icij.datashare.tasks;
 
+import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
 import org.icij.extract.extractor.Extractor;
-import org.icij.datashare.text.artifact.ArtifactLocation;
 import org.icij.datashare.text.artifact.FilesystemManifestRepository;
 import co.elastic.clients.elasticsearch._types.Refresh;
 import java.io.IOException;
@@ -75,7 +75,7 @@ public class ArtifactChaosIntTest {
         new IndexTask(indexQueueFactory, stringQueueFactory,
                 new StageRegistry().register(new IndexStage(indexer, text -> Language.ENGLISH, Extractor::new, null,
                         new FilesystemManifestRepository(artifactDir.getRoot().toPath()),
-                        ArtifactLocation.of(artifactDir.getRoot().toPath()))),
+                        ArtifactPath.of(artifactDir.getRoot().toPath()))),
                 new UpstreamGate.Factory(taskRepository), new Task<>(IndexTask.class.getName(), User.local(), map), null).call();
 
         new EnqueueFromIndexTask(stringQueueFactory, new StageRegistry().register(new EnqueueFromIndexStage(indexer)),
@@ -188,7 +188,7 @@ public class ArtifactChaosIntTest {
         new IndexTask(indexQueueFactory, stringQueueFactory,
                 new StageRegistry().register(new IndexStage(indexer, text -> Language.ENGLISH, Extractor::new, null,
                         new FilesystemManifestRepository(artifactDir.getRoot().toPath()),
-                        ArtifactLocation.of(artifactDir.getRoot().toPath()))),
+                        ArtifactPath.of(artifactDir.getRoot().toPath()))),
                 new UpstreamGate.Factory(taskRepository), new Task<>(IndexTask.class.getName(), User.local(), map), null).call();
 
         new EnqueueFromIndexTask(stringQueueFactory, new StageRegistry().register(new EnqueueFromIndexStage(indexer)),
@@ -248,7 +248,7 @@ public class ArtifactChaosIntTest {
         new IndexTask(indexQueueFactory, stringQueueFactory,
                 new StageRegistry().register(new IndexStage(indexer, text -> Language.ENGLISH, Extractor::new, null,
                         new FilesystemManifestRepository(artifactDir.getRoot().toPath()),
-                        ArtifactLocation.of(artifactDir.getRoot().toPath()))),
+                        ArtifactPath.of(artifactDir.getRoot().toPath()))),
                 new UpstreamGate.Factory(taskRepository), new Task<>(IndexTask.class.getName(), User.local(), map), null).call();
 
         new EnqueueFromIndexTask(stringQueueFactory, new StageRegistry().register(new EnqueueFromIndexStage(indexer)),
@@ -266,6 +266,6 @@ public class ArtifactChaosIntTest {
         assertThat(report.holes()).isEmpty();
     }
     private StageRegistry stageRegistry(Indexer indexer, Function<Map<String, Object>, SourceExtractor> extractorFactory) {
-        return new StageRegistry().register(new ArtifactStage(indexer, new FilesystemManifestRepository(artifactDir.getRoot().toPath()), ArtifactLocation.of(artifactDir.getRoot().toPath()), extractorFactory));
+        return new StageRegistry().register(new ArtifactStage(indexer, new FilesystemManifestRepository(artifactDir.getRoot().toPath()), ArtifactPath.of(artifactDir.getRoot().toPath()), extractorFactory));
     }
 }

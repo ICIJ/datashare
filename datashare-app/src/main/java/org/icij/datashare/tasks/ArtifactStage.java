@@ -19,7 +19,6 @@ import org.icij.datashare.text.artifact.Artifact;
 import org.icij.datashare.text.artifact.ArtifactContext;
 import org.icij.datashare.text.artifact.ArtifactProducer;
 import org.icij.datashare.text.artifact.ArtifactRegistry;
-import org.icij.datashare.text.artifact.ArtifactLocation;
 import org.icij.datashare.text.artifact.ManifestRepository;
 import org.icij.datashare.text.indexing.Indexer;
 import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
@@ -32,15 +31,15 @@ public class ArtifactStage implements StageProcessor<String, Void> {
     private final Logger logger = LoggerFactory.getLogger(this.getClass());
     private final Indexer indexer;
     private final ManifestRepository manifests;
-    private final ArtifactLocation location;
+    private final ArtifactPath location;
     private final Function<Map<String, Object>, SourceExtractor> extractorFactory;
 
-    public ArtifactStage(Indexer indexer, ManifestRepository manifests, ArtifactLocation location) {
+    public ArtifactStage(Indexer indexer, ManifestRepository manifests, ArtifactPath location) {
         this(indexer, manifests, location, options -> new SourceExtractor(new PropertiesProvider(options)));
     }
 
     /** For tests */
-    ArtifactStage(Indexer indexer, ManifestRepository manifests, ArtifactLocation location,
+    ArtifactStage(Indexer indexer, ManifestRepository manifests, ArtifactPath location,
                   Function<Map<String, Object>, SourceExtractor> extractorFactory) {
         this.indexer = indexer;
         this.manifests = manifests;
@@ -71,13 +70,13 @@ public class ArtifactStage implements StageProcessor<String, Void> {
 
     private RunSetup setup(StageContext<Void> ctx) {
         ArtifactOptions artifactOptions = mapToRecord(ArtifactOptions.class, ctx.options());
-        Path artifactDir = location.dir().orElseThrow(() -> new IllegalArgumentException(
+        Path artifactDir = location.artifactDir().orElseThrow(() -> new IllegalArgumentException(
                 String.format("cannot process artifact task with empty %s", ARTIFACT_DIR_OPT)));
         ArtifactRegistry registry = ArtifactRegistry.withDefaults(mapToRecord(ExtractorOptions.class, ctx.options()));
         List<Artifact> selected = artifactOptions.artifacts().isEmpty() ? registry.select((String) null) :
                                   registry.select(artifactOptions.artifacts());
         // isCancelled reads the calling thread, so the one producer shared by the workers stays correct
-        Path projectRoot = ArtifactPath.projectRoot(artifactDir, artifactOptions.projectName());
+        Path projectRoot = ArtifactPath.of(artifactDir).projectRoot(artifactOptions.projectName());
         ArtifactProducer producer = new ArtifactProducer(manifests, ctx::isCancelled, ctx.taskId());
         return new RunSetup(artifactOptions, Project.project(artifactOptions.projectName()), projectRoot, selected,
                             producer, extractorFactory.apply(withArtifactDir(ctx.options(), artifactDir)));

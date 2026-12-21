@@ -30,14 +30,14 @@ public class FilesystemManifestRepository implements ManifestRepository {
     // is kept alive by that thread's own reference to it, so one dir still maps to one lock for as long
     // as it is in use, which is what the FileLock non-overlap guarantee below relies on.
     private static final ConcurrentMap<String, ReentrantLock> JVM_LOCKS = new MapMaker().weakValues().makeMap();
-    private final Path artifactDir;
+    private final ArtifactPath paths;
 
     public FilesystemManifestRepository(Path artifactDir) {
-        this.artifactDir = artifactDir;
+        this.paths = ArtifactPath.of(artifactDir);
     }
 
     private Path docDir(String project, String docId) {
-        return ArtifactPath.dir(ArtifactPath.projectRoot(artifactDir, project), docId);
+        return paths.docDir(project, docId);
     }
 
     @Override
@@ -53,11 +53,6 @@ public class FilesystemManifestRepository implements ManifestRepository {
         // destroyed them (a docling payload's byte offsets are the only copy there is).
         JsonNode entry = read(manifest).get(type);
         return entry == null ? null : MAPPER.treeToValue(entry, ManifestEntry.class);
-    }
-
-    @Override
-    public boolean isPayloadMissing(String projectId, String docId, ArtifactType type, ManifestEntry entry) {
-        return ArtifactPayload.isMissing(docDir(projectId, docId), type, entry);
     }
 
     @Override

@@ -80,7 +80,7 @@ public class ElasticsearchSpewerTest {
         Path projectRoot = artifactDir.getRoot().toPath().resolve("prj");
         ManifestRepository repository = new FilesystemManifestRepository(artifactDir.getRoot().toPath());
         ElasticsearchSpewer spewer = spewerOn(es.getIndexName(), DEFAULT_OCR_MIN_CONFIDENCE,
-                new ManifestRecorder(repository, "prj", List.of(new RawArtifact()), false, null));
+                new ManifestRecorder(repository, ArtifactPath.of(artifactDir.getRoot().toPath()), "prj", List.of(new RawArtifact()), false, null));
         final TikaDocument document = new DocumentFactory().withIdentifier(new PathIdentifier()).create(get("recorded-file.txt"));
         document.setReader(new ParsingReader(new ByteArrayInputStream("test".getBytes())));
 

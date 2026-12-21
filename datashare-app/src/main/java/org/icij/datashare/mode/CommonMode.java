@@ -1,5 +1,6 @@
 package org.icij.datashare.mode;
 
+import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -88,7 +89,6 @@ import org.icij.datashare.tasks.ScanQueryStage;
 import org.icij.datashare.tasks.ScanStage;
 import org.icij.datashare.tasks.TaskResultSubtypes;
 import org.icij.datashare.tasks.Utils;
-import org.icij.datashare.text.artifact.ArtifactLocation;
 import org.icij.datashare.text.artifact.FilesystemManifestRepository;
 import org.icij.datashare.text.artifact.ManifestRepository;
 import org.icij.datashare.text.artifact.NoopManifestRepository;
@@ -563,15 +563,15 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
 
     @Provides
     @Singleton
-    ArtifactLocation provideArtifactLocation() {
+    ArtifactPath provideArtifactPath() {
         return propertiesProvider.get(ARTIFACT_DIR_OPT).filter(dir -> !dir.isBlank()).map(Path::of)
-                                 .map(ArtifactLocation::of).orElseGet(ArtifactLocation::none);
+                                 .map(ArtifactPath::of).orElseGet(ArtifactPath::none);
     }
 
     @Provides
     @Singleton
-    ManifestRepository provideManifestRepository(ArtifactLocation location) {
-        return location.dir().<ManifestRepository>map(FilesystemManifestRepository::new)
+    ManifestRepository provideManifestRepository(ArtifactPath location) {
+        return location.artifactDir().<ManifestRepository>map(FilesystemManifestRepository::new)
                        .orElseGet(NoopManifestRepository::new);
     }
 
@@ -580,7 +580,7 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
     StageRegistry provideStageRegistry(Indexer indexer, LanguageGuesser languageGuesser,
                                        PipelineRegistry pipelineRegistry,
                                        DocumentCollectionFactory<Path> collectionFactory, ManifestRepository manifests,
-                                       ArtifactLocation location) {
+                                       ArtifactPath location) {
         StageRegistry registry = new StageRegistry().register(new LanguageStage(indexer, languageGuesser)).register(
                                                             new IndexStage(indexer, languageGuesser, Extractor::new,
                                                                            reportMapFactory(getCurrentBatchQueueType(), collectionFactory), manifests, location))

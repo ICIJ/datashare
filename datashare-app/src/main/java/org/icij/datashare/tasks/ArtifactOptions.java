@@ -1,5 +1,6 @@
 package org.icij.datashare.tasks;
 
+import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -12,7 +13,7 @@ import static org.icij.datashare.cli.DatashareCliOptions.DEFAULT_DEFAULT_PROJECT
 
 /** Shared artifact-stage configuration for the INDEX and ARTIFACT stages, so the two stages resolve
  *  the project and the force flag the same way and cannot drift. The artifact directory is not here: it
- *  is the process's, see {@code ArtifactLocation}. */
+ *  is the process's, see {@code ArtifactPath}. */
 @JsonIgnoreProperties(ignoreUnknown = true) // payloads of in-flight tasks still carry the retired artifactDir
 public record ArtifactOptions(String projectName, String defaultProject, boolean force, List<ArtifactType> artifacts, int parallelism) {
     public ArtifactOptions(String projectName, String defaultProject, boolean force, List<ArtifactType> artifacts,

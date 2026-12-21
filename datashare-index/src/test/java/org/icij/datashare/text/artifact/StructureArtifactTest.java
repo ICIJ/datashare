@@ -243,13 +243,13 @@ public class StructureArtifactTest {
         // Recording no payload is terminal, so only content that is what it is forever earns it. Tika
         // raises its own limits and its zip-bomb guard as the same TikaException the content raises, and
         // that guard is a known false positive on these corpora, so a re-run must get past both.
-        assertThat(StructureArtifact.isRetryable(new TikaMemoryLimitException(2_000_000, 1_000_000))).isTrue();
+        assertThat(AbstractArtifact.isRetryable(new TikaMemoryLimitException(2_000_000, 1_000_000))).isTrue();
         // What AutoDetectParser turns a SecureContentHandler refusal into: the handler's own exception
         // class is private to Tika, so the message is all there is to recognise it by.
-        assertThat(StructureArtifact.isRetryable(
+        assertThat(AbstractArtifact.isRetryable(
                 new TikaException("Zip bomb detected!", new SAXException("too deep")))).isTrue();
-        assertThat(StructureArtifact.isRetryable(new TikaException("no zip signature"))).isFalse();
-        assertThat(StructureArtifact.isRetryable(new SAXException("not well-formed"))).isFalse();
+        assertThat(AbstractArtifact.isRetryable(new TikaException("no zip signature"))).isFalse();
+        assertThat(AbstractArtifact.isRetryable(new SAXException("not well-formed"))).isFalse();
     }
 
 
@@ -291,7 +291,7 @@ public class StructureArtifactTest {
 
     // The directory the repository derives from (project root, document id), which the producer tests share.
     private Path docDir() {
-        return ArtifactPath.dir(ArtifactPath.projectRoot(dir.getRoot().toPath(), "prj"), doc.getId());
+        return ArtifactPath.of(dir.getRoot().toPath()).docDir("prj", doc.getId());
     }
 
     @Test
