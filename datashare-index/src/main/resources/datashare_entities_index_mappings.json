@@ -45,6 +45,7 @@
           }
         },
         "contentType": { "type": "keyword" },
+        "contentTypeCategory": { "type": "keyword" },
         "language": { "type": "keyword" },
         "extractionLevel": { "type": "integer" },
         "extractionDate": { "type": "date", "format": "date_time" },

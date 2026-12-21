@@ -5,6 +5,7 @@ import co.elastic.clients.transport.rest_client.RestClientTransport;
 import org.elasticsearch.client.Request;
 import org.icij.datashare.PropertiesProvider;
 import org.icij.datashare.test.ElasticsearchRule;
+import org.icij.datashare.text.ContentTypeCategory;
 import org.icij.datashare.text.Document;
 import org.icij.datashare.text.Language;
 import org.icij.datashare.text.Project;
@@ -245,6 +246,7 @@ public class EntitiesIndexRebuilderTest {
         assertThat(search(term("sourceDocuments.dirname", "\"/data/leak/emails\""))).contains("person-1");
         assertThat(search(term("sourceDocuments.dirname.tree", "\"/data/leak\""))).contains("person-1");
         assertThat(search(term("sourceDocuments.contentType", "\"application/pdf\""))).contains("person-1");
+        assertThat(search(term("sourceDocuments.contentTypeCategory", "\"DOCUMENT\""))).contains("person-1");
         assertThat(search(term("sourceDocuments.language", "\"FRENCH\""))).contains("person-1");
         assertThat(search(term("sourceDocuments.extractionLevel", "1"))).contains("person-1");
         assertThat(search(term("sourceDocuments.extractionDate", "\"2020-07-08T12:13:14.000Z\""))).contains("person-1");
@@ -267,6 +269,16 @@ public class EntitiesIndexRebuilderTest {
         assertThat(inPdf).doesNotContain("person-2");
         assertThat(inText).contains("person-1");
         assertThat(inText).contains("person-2");
+    }
+
+    @Test
+    public void test_a_document_never_categorized_leaves_the_category_out() throws Exception {
+        addDocument(createDoc("doc-2").with(Path.of("/data/leak/notes/doc-2.txt")).build());
+        statements.entities.add(found("person-2", "doc-2"));
+        rebuilder.rebuild("prj");
+
+        assertThat(search("{\"query\":{\"exists\":{\"field\":\"sourceDocuments.contentTypeCategory\"}}}"))
+                .doesNotContain("person-2");
     }
 
     @Test
@@ -327,7 +339,8 @@ public class EntitiesIndexRebuilderTest {
 
     private static Document pdf(String id) {
         return createDoc(id).with(Path.of("/data/leak/emails/" + id + ".pdf")).ofContentType("application/pdf")
-                .with(Language.FRENCH).withExtractionLevel((short) 1).extractedAt(new Date(1_594_210_394_000L))
+                .with(ContentTypeCategory.DOCUMENT).with(Language.FRENCH).withExtractionLevel((short) 1)
+                .extractedAt(new Date(1_594_210_394_000L))
                 .with(Map.of("tika_metadata_dcterms_created", "2019-03-04T05:06:07Z")).build();
     }
 

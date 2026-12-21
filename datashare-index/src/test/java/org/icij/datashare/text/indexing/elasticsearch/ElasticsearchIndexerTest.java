@@ -1054,6 +1054,7 @@ public class ElasticsearchIndexerTest {
               "path":["/data/leak/emails/a.pdf"],
               "dirname":["/data/leak/emails"],
               "contentType":["application/pdf"],
+              "contentTypeCategory":["DOCUMENT"],
               "language":["FRENCH"],
               "extractionLevel":[1],
               "extractionDate":["2020-07-08T12:13:14.000Z"],
@@ -1068,6 +1069,7 @@ public class ElasticsearchIndexerTest {
         assertThat(searchEntities(term("sourceDocuments.dirname", "\"/data/leak/emails\""))).contains("person-1");
         assertThat(searchEntities(term("sourceDocuments.dirname.tree", "\"/data/leak\""))).contains("person-1");
         assertThat(searchEntities(term("sourceDocuments.contentType", "\"application/pdf\""))).contains("person-1");
+        assertThat(searchEntities(term("sourceDocuments.contentTypeCategory", "\"DOCUMENT\""))).contains("person-1");
         assertThat(searchEntities(term("sourceDocuments.language", "\"FRENCH\""))).contains("person-1");
         assertThat(searchEntities(term("sourceDocuments.extractionLevel", "1"))).contains("person-1");
         assertThat(searchEntities(range("sourceDocuments.extractionDate", "2020-07-01T00:00:00.000Z"))).contains("person-1");
