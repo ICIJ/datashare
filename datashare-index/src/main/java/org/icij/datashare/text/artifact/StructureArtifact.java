@@ -78,7 +78,7 @@ public class StructureArtifact extends AbstractArtifact {
     }
 
     @Override
-    protected ManifestEntry extract(ArtifactContext context) throws Exception {
+    protected ManifestEntry extract(ArtifactContext context) throws IOException, ArtifactException {
         try (InputStream source = context.sources().getSource(context.project(), context.document())) {
             // The parser's output is served as it comes, blank pages included: a document indexed without
             // OCR renders its scanned pages empty here too, and "the parser found no text here" is a

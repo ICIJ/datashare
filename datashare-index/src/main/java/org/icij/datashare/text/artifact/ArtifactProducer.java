@@ -184,8 +184,8 @@ public class ArtifactProducer {
     // An entry kept as current but read in the shape written before the taskInput -> fingerprint rename:
     // rewrite it as it is, so the manifest migrates as runs go over it, without regenerating the payload.
     // Its taskId is kept, since the run that made the bytes is still the old one.
-    private void migrateIfLegacy(Project project, Document document, ArtifactType type, ManifestEntry existing)
-            throws IOException {
+    private void migrateIfLegacy(Project project, Document document, ArtifactType type, ManifestEntry existing) throws
+            IOException {
         if (existing.legacy()) {
             repository.put(project.getName(), document.getId(), type.token(), existing);
         }
