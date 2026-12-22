@@ -7,7 +7,7 @@ import org.icij.datashare.text.Document;
 import org.icij.datashare.text.DocumentBuilder;
 import org.icij.datashare.text.Duplicate;
 import org.icij.datashare.text.Language;
-import org.icij.datashare.text.artifact.ManifestRecorder;
+import org.apache.commons.io.function.IOConsumer;
 import org.icij.datashare.text.indexing.Indexer;
 import org.icij.datashare.text.indexing.LanguageGuesser;
 import org.icij.extract.document.TikaDocument;
@@ -57,14 +57,14 @@ public class ElasticsearchSpewer extends Spewer {
     protected final String indexName;
     private final IndexOptions options;
     private final int minOcrConfidence;
-    // Opt-in (--artifacts): records the raw manifest entry of each indexed document. Null when the
-    // run does not generate artifacts, so indexing is unchanged.
-    private final ManifestRecorder manifestRecorder;
+    // Opt-in (--artifacts): records the manifest entries of each indexed document's written payloads. Null
+    // when the run does not generate artifacts, so indexing is unchanged.
+    private final IOConsumer<Document> manifestRecorder;
     private volatile Consumer<Document> onIndexed = document -> {};
 
     public ElasticsearchSpewer(FieldNames fields, Indexer indexer, LanguageGuesser languageGuesser,
                                IndexOptions options, String indexName, int minOcrConfidence,
-                               ManifestRecorder manifestRecorder) {
+                               IOConsumer<Document> manifestRecorder) {
         super(fields);
         this.indexer = indexer;
         this.languageGuesser = languageGuesser;
@@ -155,7 +155,7 @@ public class ElasticsearchSpewer extends Spewer {
             indexer.add(indexName, document);
             if (manifestRecorder != null) {
                 try {
-                    manifestRecorder.record(document);
+                    manifestRecorder.accept(document);
                 } catch (Exception e) {
                     // Mirror the ARTIFACT stage (ArtifactProducer.produce): a manifest-write failure
                     // must not abort indexing of an already-indexed document, which would orphan a

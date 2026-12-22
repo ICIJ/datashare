@@ -198,7 +198,7 @@ public class IndexTaskIntTest {
 
     @Test
     public void index_task_writes_embedded_payload_when_raw_is_selected() throws Exception {
-        // the ManifestRecorder records a raw entry for the embedded document, which needs the payload
+        // the INDEX stage records a raw entry for the embedded document, which needs the payload
         assertThat((Object) embedOutputAfterRun("raw", "SCAN,INDEX")).isEqualTo(expectedProjectRoot());
     }
 }

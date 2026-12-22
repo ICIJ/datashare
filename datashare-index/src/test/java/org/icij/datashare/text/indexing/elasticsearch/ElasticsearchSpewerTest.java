@@ -19,6 +19,9 @@ import org.icij.datashare.extract.DocumentCollectionFactory;
 import org.icij.datashare.test.ElasticsearchRule;
 import org.icij.datashare.text.*;
 import org.icij.datashare.text.artifact.*;
+import org.icij.datashare.text.Document;
+import org.icij.datashare.text.Project;
+import org.apache.commons.io.function.IOConsumer;
 import org.icij.datashare.text.indexing.Indexer;
 import org.icij.datashare.text.indexing.LanguageGuesser;
 import org.icij.extract.document.DocumentFactory;
@@ -80,7 +83,7 @@ public class ElasticsearchSpewerTest {
         Path projectRoot = artifactDir.getRoot().toPath().resolve("prj");
         ManifestRepository repository = new FilesystemManifestRepository(artifactDir.getRoot().toPath());
         ElasticsearchSpewer spewer = spewerOn(es.getIndexName(), DEFAULT_OCR_MIN_CONFIDENCE,
-                new ManifestRecorder(repository, ArtifactPath.of(artifactDir.getRoot().toPath()), "prj", List.of(new RawArtifact()), false, null));
+                recordRaw(repository));
         final TikaDocument document = new DocumentFactory().withIdentifier(new PathIdentifier()).create(get("recorded-file.txt"));
         document.setReader(new ParsingReader(new ByteArrayInputStream("test".getBytes())));
 
@@ -381,7 +384,14 @@ public class ElasticsearchSpewerTest {
         return new ElasticsearchSpewer(new FieldNames(), new ElasticsearchIndexer(es.client, new PropertiesProvider()).withRefresh(Refresh.True), text -> text == null || text.isBlank() ? Language.UNKNOWN : Language.ENGLISH, IndexOptions.of(new PropertiesProvider()), es.getIndexName(), minOcrConfidence, null);
     }
 
-    private ElasticsearchSpewer spewerOn(String indexName, int minOcrConfidence, ManifestRecorder manifestRecorder) {
+    private IOConsumer<Document> recordRaw(ManifestRepository repository) {
+        ArtifactProducer producer = new ArtifactProducer(repository, () -> false, null);
+        ArtifactPath paths = ArtifactPath.of(artifactDir.getRoot().toPath());
+        return document -> producer.recordWritten(List.of(new RawArtifact()), Project.project("prj"), document,
+                paths.docDir("prj", document.getId()), false);
+    }
+
+    private ElasticsearchSpewer spewerOn(String indexName, int minOcrConfidence, IOConsumer<Document> manifestRecorder) {
         return new ElasticsearchSpewer(new FieldNames(), new ElasticsearchIndexer(es.client, new PropertiesProvider()).withRefresh(Refresh.True), text -> Language.ENGLISH, IndexOptions.of(new PropertiesProvider()), indexName, minOcrConfidence, manifestRecorder);
     }
 

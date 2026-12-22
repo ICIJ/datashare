@@ -3,6 +3,7 @@ package org.icij.datashare.text.artifact;
 import org.icij.datashare.text.Document;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Optional;
 
 /** A derived representation of a document, produced alongside it and stored under its artifact dir.
  *  Implementations write payload files only and MUST NOT touch manifest.json. */
@@ -29,6 +30,13 @@ public interface Artifact {
      *  a recorded entry untrustworthy. The artifact answers because only it knows what a complete payload
      *  is; it never reads the manifest to do so. */
     boolean isPayloadMissing(Path docArtifactDir, ManifestEntry entry);
+
+    /** The entry for a payload another stage already wrote while it was doing its own work (INDEX spools raw
+     *  bytes during its parse), or empty when this artifact cannot be described without producing it. Lets
+     *  {@link ArtifactProducer#recordWritten} record it without extracting again. */
+    default Optional<ManifestEntry> entryForWrittenPayload(Document document) {
+        return Optional.empty();
+    }
 
     ManifestEntry produce(ArtifactContext context) throws ArtifactException;
 }

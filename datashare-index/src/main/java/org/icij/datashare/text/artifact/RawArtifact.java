@@ -5,6 +5,7 @@ import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Optional;
 
 /** The raw/source-bytes artifact. extract-lib still writes the raw/raw.json bytes via
  *  SourceExtractor.extractEmbeddedSources; this class orchestrates that and records the entry. */
@@ -70,11 +71,16 @@ public class RawArtifact extends AbstractArtifact {
     }
 
     /** Build the raw manifest entry for an already-extracted document, without touching the
-     *  filesystem. Shared by produce() and the INDEX-time ManifestRecorder so both stages emit
+     *  filesystem. Shared by produce() and ArtifactProducer#recordWritten at INDEX time so both stages emit
      *  the same entry. A root's source is the on-disk original (no payload here), so it records
      *  an empty entry; an embedded node records its single-file payload. Root means what
      *  {@link Document#isRootDocument()} means, so a document whose labels disagree is not recorded as
      *  processed-with-no-payload while {@code SourceExtractor} reads it down the embedded path. */
+    @Override
+    public Optional<ManifestEntry> entryForWrittenPayload(Document document) {
+        return Optional.of(entryFor(document));
+    }
+
     public ManifestEntry entryFor(Document document) {
         if (document.isRootDocument()) {
             return ManifestEntry.empty(taskInput());
