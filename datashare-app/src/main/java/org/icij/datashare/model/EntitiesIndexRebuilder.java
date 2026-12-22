@@ -124,6 +124,7 @@ public class EntitiesIndexRebuilder {
                         entity.entityId(), entity.documentIds().size(), bulkBytes);
                 entityBytes = sizeOf(entity);
             }
+            // safe to leave out: the statement store keeps the entity and the next rebuild tries it again
             if (entityBytes > bulkBytes) {
                 LOGGER.error(
                         "entity {} is over the {} bytes bulk budget even without its source documents: skipping it",
