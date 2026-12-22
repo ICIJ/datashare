@@ -2,6 +2,7 @@ package org.icij.datashare.mode;
 
 import net.codestory.http.annotations.AnnotationHelper;
 import net.codestory.http.routes.Routes;
+import net.codestory.http.routes.UriParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.lang.reflect.InvocationTargetException;
@@ -9,11 +10,15 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Extensions may override or shadow core routes on purpose, so it is allowed, but never silently:
- * core resource classes are recorded while they are added, then each extension route that matches
- * the same URLs as a core route is logged.
+ * core resources and bound folders are recorded while they are added, then each extension route that matches
+ * the same URLs as a core route or a bound folder is logged.
+ * <p>
+ * Not recorded: lambda routes ({@code get(uri, ...)}, {@code post(uri, ...)}...), {@code url(...)} and
+ * {@code include(...)}. Core routes are all resources today.
  */
 public class RouteOverlapDetector {
     private static final Logger logger = LoggerFactory.getLogger(RouteOverlapDetector.class);
@@ -27,8 +32,10 @@ public class RouteOverlapDetector {
     public Routes record(Routes delegate) {
         return (Routes) Proxy.newProxyInstance(Routes.class.getClassLoader(), new Class<?>[] {Routes.class},
                                                (proxy, method, args) -> {
-                                                   if ("add".equals(method.getName()) && args != null &&
-                                                       args[args.length - 1] instanceof Class<?> resource) {
+                                                   if ("add".equals(method.getName()) && args != null) {
+                                                       Object last = args[args.length - 1];
+                                                       Class<?> resource =
+                                                               last instanceof Class<?> c ? c : last.getClass();
                                                        String prefix = args.length == 2 ? (String) args[0] : "";
                                                        parse(prefix, resource, coreRoutes);
                                                    } else if ("bind".equals(method.getName())) {
@@ -48,19 +55,16 @@ public class RouteOverlapDetector {
         parse("", extensionResource, extensionRoutes);
         for (Route extension : extensionRoutes) {
             for (Route core : coreRoutes) {
-                if (extension.httpMethod.equals(core.httpMethod) && overlaps(extension.pattern, core.pattern)) {
-                    // fluent-http keeps the last route added for an identical method + pattern string only
-                    String outcome = extension.pattern.equals(core.pattern) ? "replaces" :
-                                     "may shadow or be shadowed by (fluent-http route order decides)";
-                    logger.warn("extension route {} {} ({}) {} core route {} ({})", extension.httpMethod,
-                                extension.pattern, extension.resource.getName(), outcome, core.pattern,
-                                core.resource.getName());
+                if (sameMethod(extension.httpMethod, core.httpMethod) && overlaps(extension.pattern, core.pattern)) {
+                    logger.warn("extension route {} {} ({}) {} core route {} {} ({})", extension.httpMethod,
+                                extension.pattern, extension.resource.getName(), outcome(extension, core),
+                                core.httpMethod, core.pattern, core.resource.getName());
                 }
             }
             // static files are only served for GET/HEAD, after every resource route
             if (extension.httpMethod.equals("GET") || extension.httpMethod.equals("HEAD")) {
                 for (String folder : boundFolders) {
-                    if (isUnder(extension.pattern, folder)) {
+                    if (overlaps(extension.pattern, folder + "/:rest:")) {
                         logger.warn("extension route {} {} ({}) hides the files served under {}", extension.httpMethod,
                                     extension.pattern, extension.resource.getName(), folder);
                     }
@@ -89,11 +93,18 @@ public class RouteOverlapDetector {
         return true;
     }
 
-    private static boolean isUnder(String pattern, String folder) {
-        String[] segments = segments(pattern);
-        String[] folderSegments = segments(folder);
-        return segments.length > folderSegments.length &&
-               overlaps(String.join("/", Arrays.copyOf(segments, folderSegments.length)), folder);
+    /** fluent-http keeps the last route added for the same method and pattern, otherwise it sorts them with UriParser. */
+    private static String outcome(Route extension, Route core) {
+        if (extension.httpMethod.equals(core.httpMethod) && extension.pattern.equals(core.pattern)) {
+            return "replaces";
+        }
+        int order = new UriParser(extension.pattern).compareTo(new UriParser(core.pattern));
+        return order < 0 ? "shadows" : order > 0 ? "is shadowed by" : "may shadow or be shadowed by (undefined order)";
+    }
+
+    /** A GET route also answers HEAD requests. */
+    private static boolean sameMethod(String method, String otherMethod) {
+        return method.equals(otherMethod) || Set.of(method, otherMethod).equals(Set.of("GET", "HEAD"));
     }
 
     private static boolean isGreedy(String segment) {
