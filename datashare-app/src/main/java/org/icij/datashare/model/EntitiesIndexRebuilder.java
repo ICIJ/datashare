@@ -22,7 +22,7 @@ public class EntitiesIndexRebuilder {
     private static final int CHUNK_SIZE = 1_000;
     // half of Elasticsearch's default http.max_content_length (100mb), leaving room for the bulk action lines
     static final long BULK_BYTES = 50L * 1024 * 1024;
-    // ten fetch batches: bounds the documents one entity holds in the heap before they are folded
+    // ten fetch batches: bounds the documents one entity, and one chunk, holds in the heap before they are folded
     static final int MAX_SOURCE_DOCUMENTS = 100_000;
     private final Indexer indexer;
     private final StatementRepository statements;
@@ -84,10 +84,13 @@ public class EntitiesIndexRebuilder {
         return written;
     }
 
-    private static List<ModelEntity> nextChunk(Iterator<ModelEntity> entities) {
+    private List<ModelEntity> nextChunk(Iterator<ModelEntity> entities) {
         List<ModelEntity> models = new ArrayList<>(CHUNK_SIZE);
-        while (models.size() < CHUNK_SIZE && entities.hasNext()) {
-            models.add(entities.next());
+        long documents = 0;
+        while (models.size() < CHUNK_SIZE && documents < maxSourceDocuments && entities.hasNext()) {
+            ModelEntity model = entities.next();
+            models.add(model);
+            documents += model.documentIds().size();
         }
         return models;
     }
