@@ -114,7 +114,7 @@ public class EntitiesIndexRebuilder {
         long bulkSize = 0;
         for (StructuredEntity entity : entities) {
             int entityBytes = sizeOf(entity);
-            if (entityBytes > bulkBytes) {
+            if (entityBytes > bulkBytes && entity.sourceDocuments() != null) {
                 entity = entity.withoutSourceDocuments();
                 LOGGER.warn(
                         "entity {} found in {} documents is over the {} bytes bulk budget: dropping its source documents",
