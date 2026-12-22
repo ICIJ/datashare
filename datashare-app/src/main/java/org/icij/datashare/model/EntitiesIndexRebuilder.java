@@ -99,7 +99,7 @@ public class EntitiesIndexRebuilder {
                                                        List<ModelEntity> models) throws IOException {
         List<ModelEntity> fetchable = new ArrayList<>();
         for (ModelEntity model : models) {
-            if (model.documentIds().size() <= maxSourceDocuments) {
+            if (!isOverDocumentCap(model)) {
                 fetchable.add(model);
             }
         }
@@ -151,13 +151,17 @@ public class EntitiesIndexRebuilder {
         return chunk.size();
     }
 
+    private boolean isOverDocumentCap(ModelEntity model) {
+        return model.documentIds().size() > maxSourceDocuments;
+    }
+
     private static int sizeOf(StructuredEntity entity) throws IOException {
         byte[] json = JsonObjectMapper.getMapper().writeValueAsBytes(entity);
         return json.length;
     }
 
     private StructuredEntity withSourceDocuments(ModelEntity model, Map<String, Document> documents) {
-        if (model.documentIds().size() > maxSourceDocuments) {
+        if (isOverDocumentCap(model)) {
             LOGGER.warn("entity {} found in {} documents is over the {} documents cap: skipping its source documents",
                         model.id(), model.documentIds().size(), maxSourceDocuments);
             return StructuredEntity.from(model, null);
