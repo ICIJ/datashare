@@ -39,11 +39,11 @@ public class ArtifactProducerTest {
     }
 
     static class CountingArtifact implements Artifact {
-        final ArtifactType type; final Map<String, Object> taskInput; final AtomicInteger produced = new AtomicInteger();
+        final ArtifactType type; final Map<String, Object> fingerprint; final AtomicInteger produced = new AtomicInteger();
         boolean fail = false; boolean producesEmpty = false;
-        CountingArtifact(String type, int version) { this.type = ArtifactType.fromToken(type); this.taskInput = Map.of("type", type, "version", version); }
+        CountingArtifact(String type, int version) { this.type = ArtifactType.fromToken(type); this.fingerprint = Map.of("type", type, "version", version); }
         public ArtifactType type() { return type; }
-        public Map<String, Object> taskInput() { return taskInput; }
+        public Map<String, Object> fingerprint() { return fingerprint; }
         public boolean isPayloadMissing(Path dir, ManifestEntry entry) {
             return entry.status() != ManifestEntryStatus.EMPTY && (type == ArtifactType.RAW ?
                     !Files.exists(dir.resolve(ArtifactPath.RAW_FILE)) || !Files.exists(dir.resolve(ArtifactPath.RAW_SIDECAR_FILE)) :
@@ -52,9 +52,9 @@ public class ArtifactProducerTest {
         public ManifestEntry produce(ArtifactContext ctx) throws ArtifactException {
             if (fail) { throw new ArtifactException("boom", null); }
             produced.incrementAndGet();
-            if (producesEmpty) { return ManifestEntry.empty(taskInput); }
+            if (producesEmpty) { return ManifestEntry.empty(fingerprint); }
             writePayload(ctx.docArtifactDir());
-            return ManifestEntry.singleFile(taskInput, "text/plain", "a.txt");
+            return ManifestEntry.singleFile(fingerprint, "text/plain", "a.txt");
         }
         // skip-if-current now checks the payload, so a fake that records without writing is never skipped.
         private void writePayload(Path docArtifactDir) throws ArtifactException {
@@ -159,7 +159,7 @@ public class ArtifactProducerTest {
         ManifestEntry recorded = repository.get("prj", DOC_ID, "structure");
         assertThat(recorded.isTerminal()).isTrue();
         assertThat(recorded.isComplete()).isFalse();
-        assertThat(recorded.isCurrentFor(structure.taskInput())).isTrue();
+        assertThat(recorded.isCurrentFor(structure.fingerprint())).isTrue();
         producer.run(List.of(structure), ctx(), false);
         assertThat(structure.produced.get()).isEqualTo(0);
     }
@@ -315,5 +315,19 @@ public class ArtifactProducerTest {
                 throw new ArtifactException("boom", interrupt);
             }
         };
+    }
+
+    @Test public void test_a_current_legacy_entry_is_rewritten_in_the_current_shape_without_reproducing() throws Exception {
+        CountingArtifact raw = new CountingArtifact("raw", 1);
+        producer.run(List.of(raw), ctx(), false);
+        Path manifest = ctx().docArtifactDir().resolve(ArtifactPath.MANIFEST_FILE);
+        Files.writeString(manifest, Files.readString(manifest).replace("\"fingerprint\"", "\"taskInput\"")
+                                         .replace(TASK_ID, "old-task"));
+
+        producer.run(List.of(raw), ctx(), false);
+
+        assertThat(raw.produced.get()).isEqualTo(1);
+        assertThat(Files.readString(manifest)).contains("\"fingerprint\"").excludes("taskInput");
+        assertThat(repository.get("prj", DOC_ID, "raw").taskId()).isEqualTo("old-task");
     }
 }

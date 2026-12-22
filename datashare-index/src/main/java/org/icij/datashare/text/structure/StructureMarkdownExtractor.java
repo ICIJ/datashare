@@ -285,7 +285,7 @@ public class StructureMarkdownExtractor {
     // The caller's OCR, no recursion into embedded parts, and IdentityHtmlMapper so inline formatting
     // survives instead of being dropped by the DefaultHtmlMapper. OCR takes both configs: PDFParserConfig
     // only governs a scanned PDF page, while a standalone image goes through TesseractOCRParser, which it
-    // does not reach. With OCR on, output depends on the tesseract build and langpacks, which taskInput
+    // does not reach. With OCR on, output depends on the tesseract build and langpacks, which fingerprint
     // does not record: the same exposure PageArtifact already accepts, and the price of pages that hold
     // what the content field holds.
     static ParseContext buildParseContext(OcrSettings ocr) {

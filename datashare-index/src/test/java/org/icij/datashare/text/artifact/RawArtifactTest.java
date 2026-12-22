@@ -50,7 +50,7 @@ public class RawArtifactTest {
         assertThat(entry.status()).isNull();
         assertThat(entry.contentType()).isEqualTo("image/jpeg");
         assertThat(entry.filename()).isEqualTo("image2.jpg");
-        assertThat(entry.taskInput()).isEqualTo(raw.taskInput());
+        assertThat(entry.fingerprint()).isEqualTo(raw.fingerprint());
     }
 
     @Test
@@ -69,7 +69,7 @@ public class RawArtifactTest {
     @Test
     public void test_type_and_task_input() {
         assertThat(raw.type()).isEqualTo(ArtifactType.RAW);
-        assertThat(raw.taskInput()).isEqualTo(Map.of("type", "raw", "version", 1));
+        assertThat(raw.fingerprint()).isEqualTo(Map.of("type", "raw", "version", 1));
     }
 
     @Test
@@ -92,7 +92,7 @@ public class RawArtifactTest {
         assertThat(entry).isNotNull();
         assertThat(entry.contentType()).isEqualTo("application/pdf");
         assertThat(entry.filename()).isEqualTo("report.pdf");
-        assertThat(entry.taskInput()).isEqualTo(Map.of("type", "raw", "version", 1));
+        assertThat(entry.fingerprint()).isEqualTo(Map.of("type", "raw", "version", 1));
         assertThat(entry.isComplete()).isFalse(); // registry stamps status, not produce()
     }
 

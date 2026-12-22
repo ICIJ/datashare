@@ -15,8 +15,8 @@ public class ArtifactTypeTest {
 
     @Test
     public void test_task_input_is_type_token_and_version() {
-        assertThat(ArtifactType.RAW.taskInput(1)).isEqualTo(Map.of("type", "raw", "version", 1));
-        assertThat(ArtifactType.STRUCTURE.taskInput(2)).isEqualTo(Map.of("type", "structure", "version", 2));
+        assertThat(ArtifactType.RAW.fingerprint(1)).isEqualTo(Map.of("type", "raw", "version", 1));
+        assertThat(ArtifactType.STRUCTURE.fingerprint(2)).isEqualTo(Map.of("type", "structure", "version", 2));
     }
 
     @Test

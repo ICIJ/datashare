@@ -85,32 +85,32 @@ public class StructureArtifactTest {
         Document ocred = createDoc("ocr-id").with(Path.of("/path/to/scan.pdf")).ofContentType("application/pdf")
                 .withOcrParser("org.icij.extract.parser.ocr.OCRParserAdapter").build();
 
-        assertThat(withOcrRun.taskInput(doc).get("ocr")).isEqualTo(false);
-        assertThat(withOcrRun.taskInput(doc).get("ocrStrategy")).isEqualTo("NO_OCR");
-        assertThat(withOcrRun.taskInput(ocred).get("ocr")).isEqualTo(true);
-        assertThat(withOcrRun.taskInput(ocred).get("ocrStrategy")).isEqualTo("OCR_AND_TEXT_EXTRACTION");
+        assertThat(withOcrRun.fingerprint(doc).get("ocr")).isEqualTo(false);
+        assertThat(withOcrRun.fingerprint(doc).get("ocrStrategy")).isEqualTo("NO_OCR");
+        assertThat(withOcrRun.fingerprint(ocred).get("ocr")).isEqualTo(true);
+        assertThat(withOcrRun.fingerprint(ocred).get("ocrStrategy")).isEqualTo("OCR_AND_TEXT_EXTRACTION");
         // The run's switch still wins downward: it cannot OCR when the run turned OCR off.
-        assertThat(new StructureArtifact(false, OcrStrategy.OCR_AND_TEXT_EXTRACTION).taskInput(ocred).get("ocr"))
+        assertThat(new StructureArtifact(false, OcrStrategy.OCR_AND_TEXT_EXTRACTION).fingerprint(ocred).get("ocr"))
                 .isEqualTo(false);
         // A fingerprint that does not move is the bug, so the two must not compare equal.
-        assertThat(withOcrRun.taskInput(ocred)).isNotEqualTo(withOcrRun.taskInput(doc));
+        assertThat(withOcrRun.fingerprint(ocred)).isNotEqualTo(withOcrRun.fingerprint(doc));
     }
 
     @Test
     public void test_type_and_task_input() {
         StructureArtifact structure = new StructureArtifact(true, OcrStrategy.NO_OCR);
         assertThat(structure.type()).isEqualTo(ArtifactType.STRUCTURE);
-        assertThat(structure.taskInput().get("pipeline")).isEqualTo("tika");
-        String version = (String) structure.taskInput().get("version");
+        assertThat(structure.fingerprint().get("pipeline")).isEqualTo("tika");
+        String version = (String) structure.fingerprint().get("version");
         assertThat(version).excludes("Apache");
         assertThat(version.split("\\.").length).isEqualTo(3);
         // The Tika version says nothing about the datashare-side rendering, and the hand-bumped
         // producerVersion it replaces was a constant someone had to remember.
-        assertThat(structure.taskInput().get("producerVersion")).isNull();
+        assertThat(structure.fingerprint().get("producerVersion")).isNull();
         // A packaging or filtering regression must fail here rather than record a placeholder that
         // freezes skip-if-current on every document forever.
         for (String key : List.of("datashare", "extract")) {
-            String recorded = (String) structure.taskInput().get(key);
+            String recorded = (String) structure.fingerprint().get(key);
             assertThat(recorded).matches("\\d+\\.\\d+.*");
             assertThat(recorded).excludes("${");
         }
@@ -167,7 +167,7 @@ public class StructureArtifactTest {
 
         assertThat(entry.pages().total()).isEqualTo(1);
         assertThat(entry.pages().pagination().type()).isEqualTo("filesystem");
-        assertThat(entry.taskInput().get("pipeline")).isEqualTo("tika");
+        assertThat(entry.fingerprint().get("pipeline")).isEqualTo("tika");
         assertThat(entry.contentType()).isNull();
         assertThat(entry.isComplete()).isFalse(); // the producer loop stamps status, not produce()
     }
@@ -307,7 +307,7 @@ public class StructureArtifactTest {
         assertThat(structure.get("status").asText()).isEqualTo("complete");
         assertThat(structure.get("pages").get("total").asInt()).isEqualTo(1);
         assertThat(structure.get("pages").get("pagination").get("type").asText()).isEqualTo("filesystem");
-        assertThat(structure.get("taskInput").get("pipeline").asText()).isEqualTo("tika");
+        assertThat(structure.get("fingerprint").get("pipeline").asText()).isEqualTo("tika");
     }
 
     @Test

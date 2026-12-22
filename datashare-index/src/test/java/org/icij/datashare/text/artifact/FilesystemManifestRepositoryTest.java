@@ -45,7 +45,7 @@ public class FilesystemManifestRepositoryTest {
         ManifestEntry read = repository.get(PROJECT, DOC, "raw");
         assertThat(read.isComplete()).isTrue();
         assertThat(read.contentType()).isEqualTo("application/pdf");
-        assertThat(read.taskInput()).isEqualTo(Map.of("type", "raw", "version", 1));
+        assertThat(read.fingerprint()).isEqualTo(Map.of("type", "raw", "version", 1));
     }
 
     @Test
@@ -106,5 +106,31 @@ public class FilesystemManifestRepositoryTest {
         repository.put("one", DOC, "raw", rawEntry());
         assertThat(repository.get("one", DOC, "raw")).isNotNull();
         assertThat(repository.get("two", DOC, "raw")).isNull();
+    }
+
+    @Test
+    public void test_reads_a_manifest_written_before_the_fingerprint_rename() throws Exception {
+        Files.createDirectories(node());
+        Files.writeString(node().resolve("manifest.json"),
+                          "{\"raw\":{\"status\":\"complete\",\"taskInput\":{\"type\":\"raw\",\"version\":1}}}");
+
+        ManifestEntry read = repository.get(PROJECT, DOC, "raw");
+
+        assertThat(read.fingerprint()).isEqualTo(Map.of("type", "raw", "version", 1));
+        assertThat(read.legacy()).isTrue();
+    }
+
+    @Test
+    public void test_putting_a_legacy_entry_back_leaves_only_the_fingerprint_key() throws Exception {
+        Files.createDirectories(node());
+        Files.writeString(node().resolve("manifest.json"),
+                          "{\"raw\":{\"status\":\"complete\",\"taskInput\":{\"type\":\"raw\",\"version\":1}}}");
+
+        repository.put(PROJECT, DOC, "raw", repository.get(PROJECT, DOC, "raw"));
+
+        JsonNode raw = JsonObjectMapper.getMapper().readTree(Files.readString(node().resolve("manifest.json"))).get("raw");
+        assertThat(raw.has("taskInput")).isFalse();
+        assertThat(raw.get("fingerprint").get("version").asInt()).isEqualTo(1);
+        assertThat(repository.get(PROJECT, DOC, "raw").legacy()).isFalse();
     }
 }

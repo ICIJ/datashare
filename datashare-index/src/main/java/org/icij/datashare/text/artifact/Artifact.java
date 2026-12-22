@@ -16,14 +16,14 @@ public interface Artifact {
      *  for skip-if-current. MUST NOT include data (document ids, batch, queries): the same doc
      *  processed with the same config in two different batches must compare equal. Keep it compact
      *  (mirrors datashare-python TaskArgs.as_manifest_task_input). */
-    Map<String, Object> taskInput();
+    Map<String, Object> fingerprint();
 
-    /** The fingerprint to compare and to record for one document: {@link #taskInput()} unless the
+    /** The fingerprint to compare and to record for one document: {@link #fingerprint()} unless the
      *  payload also depends on something the document carries (the OCR that was applied to it, say).
      *  Still config, not data: an override MUST return the same value for a given document and run
      *  config, so the same doc in two different batches compares equal. */
-    default Map<String, Object> taskInput(Document document) {
-        return taskInput();
+    default Map<String, Object> fingerprint(Document document) {
+        return fingerprint();
     }
 
     /** Whether the payload {@code entry} advertises is gone from under {@code docArtifactDir}, which makes

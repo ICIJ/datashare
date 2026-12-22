@@ -132,8 +132,8 @@ public class ArtifactProducerRecordWrittenTest {
     public void test_skip_if_current_leaves_existing_entry() throws Exception {
         Document doc = embedded(EMBEDDED_ID);
         Path dir = ArtifactPath.dir(projectRoot(), doc.getId());
-        // A terminal entry with the same taskInput already exists -> record(force=false) must skip.
-        repository.put("prj", doc.getId(), "raw", ManifestEntry.empty(raw.taskInput()));
+        // A terminal entry with the same fingerprint already exists -> record(force=false) must skip.
+        repository.put("prj", doc.getId(), "raw", ManifestEntry.empty(raw.fingerprint()));
         writePayload(doc.getId());
 
         recorder(false).record(doc);
@@ -145,7 +145,7 @@ public class ArtifactProducerRecordWrittenTest {
     public void test_force_overwrites_current_entry() throws Exception {
         Document doc = embedded(EMBEDDED_ID);
         Path dir = ArtifactPath.dir(projectRoot(), doc.getId());
-        repository.put("prj", doc.getId(), "raw", ManifestEntry.empty(raw.taskInput()));
+        repository.put("prj", doc.getId(), "raw", ManifestEntry.empty(raw.fingerprint()));
         writePayload(doc.getId());
 
         recorder(true).record(doc);

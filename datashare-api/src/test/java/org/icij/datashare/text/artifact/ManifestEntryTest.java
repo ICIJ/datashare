@@ -33,7 +33,7 @@ public class ManifestEntryTest {
 
         ManifestEntry read = mapper.readValue(mapper.writeValueAsString(entry), ManifestEntry.class);
 
-        assertThat(read.taskInput()).isEqualTo(Map.of("type", "raw", "version", 1));
+        assertThat(read.fingerprint()).isEqualTo(Map.of("type", "raw", "version", 1));
         assertThat(read.isComplete()).isTrue();
     }
 
@@ -101,7 +101,7 @@ public class ManifestEntryTest {
 
         assertThat(stamped.taskId()).isEqualTo("org.icij.datashare.tasks.IndexTask-a1b2c3");
         assertThat(stamped.status()).isEqualTo(ManifestEntryStatus.COMPLETE);
-        assertThat(stamped.taskInput()).isEqualTo(Map.of("type", "raw", "version", 1));
+        assertThat(stamped.fingerprint()).isEqualTo(Map.of("type", "raw", "version", 1));
         assertThat(stamped.filename()).isEqualTo("report.pdf");
     }
 
@@ -145,5 +145,43 @@ public class ManifestEntryTest {
         // FIELD named complete or terminal.
         assertThat(json).excludes("\"complete\":").excludes("\"terminal\":");
         assertThat(json).contains("\"status\":\"complete\"");
+    }
+
+    @Test
+    public void test_reads_the_legacy_task_input_key_as_the_fingerprint() throws Exception {
+        ManifestEntry read = mapper.readValue("{\"status\":\"complete\",\"taskInput\":{\"type\":\"raw\",\"version\":1}}",
+                                              ManifestEntry.class);
+
+        assertThat(read.fingerprint()).isEqualTo(Map.of("type", "raw", "version", 1));
+        assertThat(read.legacy()).isTrue();
+        assertThat(read.isCurrentFor(Map.of("type", "raw", "version", 1))).isTrue();
+    }
+
+    @Test
+    public void test_fingerprint_wins_over_the_legacy_key_when_both_are_present() throws Exception {
+        ManifestEntry read = mapper.readValue("{\"status\":\"complete\",\"taskInput\":{\"version\":1}," +
+                                              "\"fingerprint\":{\"version\":2}}", ManifestEntry.class);
+
+        assertThat(read.fingerprint()).isEqualTo(Map.of("version", 2));
+        assertThat(read.legacy()).isFalse();
+    }
+
+    @Test
+    public void test_writes_only_the_fingerprint_key_even_for_an_entry_read_in_the_legacy_shape() throws Exception {
+        ManifestEntry legacy = mapper.readValue("{\"status\":\"complete\",\"taskInput\":{\"version\":1}}",
+                                                ManifestEntry.class);
+
+        String json = mapper.writeValueAsString(legacy);
+
+        assertThat(json).contains("\"fingerprint\":{\"version\":1}");
+        assertThat(json).excludes("taskInput").excludes("legacy");
+    }
+
+    @Test
+    public void test_an_unknown_field_does_not_break_the_read() throws Exception {
+        ManifestEntry read = mapper.readValue("{\"status\":\"complete\",\"fingerprint\":{},\"producedBy\":\"python\"}",
+                                              ManifestEntry.class);
+
+        assertThat(read.isComplete()).isTrue();
     }
 }
