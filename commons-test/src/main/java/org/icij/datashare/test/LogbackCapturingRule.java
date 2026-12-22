@@ -19,4 +19,9 @@ public class LogbackCapturingRule extends ExternalResource {
     public List<String> logs() {
         return logbackWrapper.logs();
     }
+
+    /** @return the messages logged by the logger of this class only */
+    public List<String> logs(Class<?> loggerClass) {
+        return logbackWrapper.logs(loggerClass.getName());
+    }
 }
