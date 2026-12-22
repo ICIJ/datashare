@@ -620,7 +620,7 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
     }
 
     public Configuration createWebConfiguration() {
-        return routes -> addModeConfiguration(defaultRoutes(addCorsFilter(routes, propertiesProvider)));
+        return routes -> defaultRoutes(addCorsFilter(routes, propertiesProvider));
     }
 
     public Routes addCorsFilter(Routes routes, PropertiesProvider provider) {
@@ -644,11 +644,19 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
     }
 
     public Routes addExtensionsConfiguration(Routes routes) {
+        return addExtensionsConfiguration(routes, new RouteOverlapDetector());
+    }
+
+    /** Extensions are added last so that they win over an identical core route; each overlap is logged. */
+    public Routes addExtensionsConfiguration(Routes routes, RouteOverlapDetector coreRoutes) {
         ExtensionLoader extensionLoader =
                 new ExtensionLoader(Paths.get(ofNullable(getExtensionsDir()).orElse("./extensions")));
         if (extensionLoader.extensionsDir != null) {
             try {
-                extensionLoader.load(routes::add, this::isEligibleForLoading);
+                extensionLoader.load(cls -> {
+                    coreRoutes.warnOverlaps(cls);
+                    routes.add(cls);
+                }, this::isEligibleForLoading);
                 extensionLoader.load(cls -> JsonObjectMapper.registerSubtypes(new NamedType(cls)), this::isJsonType);
                 get(PipelineRegistry.class).load(extensionLoader);
             } catch (FileNotFoundException e) {
@@ -759,18 +767,20 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
     }
 
     private Routes defaultRoutes(final Routes routes) {
-        routes.setIocAdapter(new GuiceAdapter(injector)).add(RootResource.class).add(SettingsResource.class)
-              .add(OpenApiResource.class).add(StatusResource.class).setExtensions(new Extensions() {
-                  @Override
-                  public ObjectMapper configureOrReplaceObjectMapper(ObjectMapper defaultObjectMapper, Env env) {
-                      ObjectMapper mapper = JsonObjectMapper.getMapper();
-                      mapper.enable(ACCEPT_EMPTY_STRING_AS_NULL_OBJECT);
-                      return mapper;
-                  }
-              });
-        addExtensionsConfiguration(routes);
-        routes.filter(StatusCidrFilter.class);
-        addModeConfiguration(routes);
+        RouteOverlapDetector coreRoutes = new RouteOverlapDetector();
+        Routes recordedRoutes = coreRoutes.record(routes);
+        recordedRoutes.setIocAdapter(new GuiceAdapter(injector)).add(RootResource.class).add(SettingsResource.class)
+                      .add(OpenApiResource.class).add(StatusResource.class).setExtensions(new Extensions() {
+                          @Override
+                          public ObjectMapper configureOrReplaceObjectMapper(ObjectMapper defaultObjectMapper, Env env) {
+                              ObjectMapper mapper = JsonObjectMapper.getMapper();
+                              mapper.enable(ACCEPT_EMPTY_STRING_AS_NULL_OBJECT);
+                              return mapper;
+                          }
+                      });
+        recordedRoutes.filter(StatusCidrFilter.class);
+        addModeConfiguration(recordedRoutes);
+        addExtensionsConfiguration(routes, coreRoutes);
         addPluginsConfiguration(routes);
         return routes;
     }
