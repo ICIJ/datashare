@@ -21,7 +21,7 @@ An entity found in a very large number of documents (around 300k) can exceed Ela
 ## Approaches
 
 1. **Skip by measured size (picked).** `bulkAddUnderBudget` already measures each entity's JSON. An entity whose JSON alone exceeds the budget is rebuilt without source documents. Exact, one place.
-2. **Skip by document count (picked, on top of 1).** Skip the fetch for an entity with more than N `documentIds`. Not enough alone, since N is a guess at bytes and an entity with long dirnames can still exceed the budget below N. Kept as a heap bound: without it, the rebuild holds every fetched document of a 300k-document entity in memory before measuring it.
+2. **Skip by document count (picked, on top of 1).** Skip the fetch for an entity with more than N `documentIds`. Not enough alone, since N is a guess at bytes and an entity with long dirnames can still exceed the budget below N. Kept as a heap bound: without it, the rebuild holds every fetched document of a 300k-document entity in memory before measuring it. The same cap closes a chunk once its entities reach N documents, since one fetch holds the documents of the whole chunk.
 3. **Cap each set at N values.** Rejected: a filter on a value past the cap misses the entity without anyone knowing.
 
 ## Design

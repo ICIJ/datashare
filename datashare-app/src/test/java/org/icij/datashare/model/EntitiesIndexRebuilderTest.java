@@ -438,6 +438,27 @@ public class EntitiesIndexRebuilderTest {
     }
 
     @Test
+    public void test_a_chunk_closes_once_its_entities_reach_the_document_cap() throws Exception {
+        addDocument(pdf("doc-a"));
+        addDocument(pdf("doc-b"));
+        addDocument(pdf("doc-c"));
+        statements.entities.add(found("person-a", "doc-a"));
+        statements.entities.add(found("person-b", "doc-b"));
+        statements.entities.add(found("person-c", "doc-c"));
+        int maxSourceDocuments = 2;
+        Indexer counting = spy(indexer);
+        EntitiesIndexRebuilder capped = new EntitiesIndexRebuilder(counting, statements,
+                SourceDocumentsFetcher.BATCH_SIZE, EntitiesIndexRebuilder.BULK_BYTES, maxSourceDocuments);
+
+        capped.rebuild("prj");
+
+        verify(counting, times(2)).search(anyList(), eq(Document.class), any(SearchQuery.class));
+        String inPdf = search(term("sourceDocuments.contentType", "\"application/pdf\""));
+        assertThat(inPdf).contains("person-a");
+        assertThat(inPdf).contains("person-c");
+    }
+
+    @Test
     public void test_an_entity_over_the_document_cap_and_the_budget_does_not_claim_to_drop_its_source_documents()
             throws Exception {
         String[] longIds = new String[3];
