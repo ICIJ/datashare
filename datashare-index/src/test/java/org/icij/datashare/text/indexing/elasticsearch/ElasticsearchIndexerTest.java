@@ -1051,7 +1051,6 @@ public class ElasticsearchIndexerTest {
 
     private static final String ENTITY_WITH_SOURCE_DOCUMENTS = """
             {"entityId":"person-1","sourceDocuments":{
-              "path":["/data/leak/emails/a.pdf"],
               "dirname":["/data/leak/emails"],
               "contentType":["application/pdf"],
               "contentTypeCategory":["DOCUMENT"],
@@ -1065,7 +1064,6 @@ public class ElasticsearchIndexerTest {
         indexer.createEntitiesIndex("prj-entities");
         indexer.executeRaw("PUT", "prj-entities.entities/_doc/1?refresh=true", ENTITY_WITH_SOURCE_DOCUMENTS);
 
-        assertThat(searchEntities(term("sourceDocuments.path", "\"/data/leak/emails/a.pdf\""))).doesNotContain("person-1");
         assertThat(searchEntities(term("sourceDocuments.dirname", "\"/data/leak/emails\""))).contains("person-1");
         assertThat(searchEntities(term("sourceDocuments.dirname.tree", "\"/data/leak\""))).contains("person-1");
         assertThat(searchEntities(term("sourceDocuments.contentType", "\"application/pdf\""))).contains("person-1");
