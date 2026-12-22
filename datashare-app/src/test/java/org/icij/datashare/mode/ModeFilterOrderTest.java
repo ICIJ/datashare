@@ -19,6 +19,8 @@ import static org.icij.datashare.EnvUtils.resolveUri;
 import static org.mockito.Answers.RETURNS_SELF;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 // fluent-http stores filters with Deque.addFirst and wraps them from head to tail, so the filter registered first is
 // the outermost one and runs first. CsrfFilter reads the current user and the API key marker, so it must come last.
@@ -33,6 +35,16 @@ public class ModeFilterOrderTest {
         order.verify(routes).filter(ApiKeyFilter.class);
         order.verify(routes).filter(Filter.class);
         order.verify(routes).filter(CsrfFilter.class);
+    }
+
+    @Test
+    public void test_web_configuration_registers_mode_filters_once() throws Exception {
+        Routes routes = mock(Routes.class, RETURNS_SELF);
+
+        serverMode().createWebConfiguration().configure(routes);
+
+        verify(routes, times(1)).filter(ApiKeyFilter.class);
+        verify(routes, times(1)).filter(CsrfFilter.class);
     }
 
     @Test

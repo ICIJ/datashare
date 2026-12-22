@@ -50,7 +50,7 @@ public class CommonModeWebExtensionTest extends AbstractProdWebServerTest {
                 "    }\n" +
                 "}", method, method, method);
         createJar(extensionsDir.getRoot().toPath(), "extension", source);
-        configure(routes -> mode.addExtensionsConfiguration(routes));
+        configure(routes -> mode.addExtensionsConfiguration(routes, new RouteOverlapDetector()));
 
         Method restAssertMethod = FluentRestTest.class.getMethod(method.toLowerCase(), String.class);
         return (RestAssert) restAssertMethod.invoke(this, ofNullable(prefix).orElse("") + "/url");

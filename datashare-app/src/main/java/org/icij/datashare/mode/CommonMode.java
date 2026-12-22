@@ -624,18 +624,13 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
         return routes.bind(PLUGINS_BASE_URL, Paths.get(pluginsDir).toFile());
     }
 
-    public Routes addExtensionsConfiguration(Routes routes) {
-        return addExtensionsConfiguration(routes, new RouteOverlapDetector());
-    }
-
-    /** Extensions are added last so that they win over an identical core route; each overlap is logged. */
-    public Routes addExtensionsConfiguration(Routes routes, RouteOverlapDetector coreRoutes) {
+    Routes addExtensionsConfiguration(Routes routes, RouteOverlapDetector overlapDetector) {
         ExtensionLoader extensionLoader =
                 new ExtensionLoader(Paths.get(ofNullable(getExtensionsDir()).orElse("./extensions")));
         if (extensionLoader.extensionsDir != null) {
             try {
                 extensionLoader.load(cls -> {
-                    coreRoutes.warnOverlaps(cls);
+                    overlapDetector.warnOverlaps(cls);
                     routes.add(cls);
                 }, this::isEligibleForLoading);
                 extensionLoader.load(cls -> JsonObjectMapper.registerSubtypes(new NamedType(cls)), this::isJsonType);
@@ -748,8 +743,8 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
     }
 
     private Routes defaultRoutes(final Routes routes) {
-        RouteOverlapDetector coreRoutes = new RouteOverlapDetector();
-        Routes recordedRoutes = coreRoutes.record(routes);
+        RouteOverlapDetector overlapDetector = new RouteOverlapDetector();
+        Routes recordedRoutes = overlapDetector.record(routes);
         recordedRoutes.setIocAdapter(new GuiceAdapter(injector)).add(RootResource.class).add(SettingsResource.class)
                       .add(OpenApiResource.class).add(StatusResource.class).setExtensions(new Extensions() {
                           @Override
@@ -763,7 +758,9 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
         addModeConfiguration(recordedRoutes);
         // plugins are static routes, served after every resource route: binding them first changes no precedence
         addPluginsConfiguration(recordedRoutes);
-        addExtensionsConfiguration(routes, coreRoutes);
+        // last: extensions win over an identical core route, and get the around-annotations (@Policy, @TaskPolicy)
+        // registered by the mode, since fluent-http captures them when a route is added
+        addExtensionsConfiguration(routes, overlapDetector);
         return routes;
     }
 
