@@ -7,24 +7,32 @@ import net.codestory.http.annotations.Prefix;
 import net.codestory.http.routes.Routes;
 import org.junit.Rule;
 import org.junit.Test;
+import org.icij.datashare.test.LogbackCapturingRule;
 
 import java.io.File;
+import java.util.List;
 
 import static org.fest.assertions.Assertions.assertThat;
 import static org.icij.datashare.mode.RouteOverlapDetector.overlaps;
+import static org.junit.Assert.assertThrows;
+import static org.mockito.Answers.RETURNS_SELF;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** An extension route matching the same URLs as a core route or a bound folder is always logged, saying who wins. */
+/** An extension route matching the same URLs as core routes or a bound folder is always logged, saying who wins. */
 public class RouteOverlapDetectorTest {
-    @Rule public LogCapture warnings = new LogCapture(RouteOverlapDetector.class);
+    @Rule public LogbackCapturingRule logback = new LogbackCapturingRule();
     private final RouteOverlapDetector detector = new RouteOverlapDetector();
 
     @Prefix("/api/core")
     public static class CoreResource {
         @Get("/:id") public String get(String id) { return id; }
         @Post("/:id") public String post(String id) { return id; }
+    }
+
+    public static class CoreLiteralResource {
+        @Get("/api/core/literal") public String get() { return "literal"; }
     }
 
     public static class CoreHeadResource {
@@ -68,16 +76,25 @@ public class RouteOverlapDetectorTest {
         @Get("/:path:") public String get(String path) { return path; }
     }
 
-    @Test public void test_same_pattern_overlaps() { assertThat(overlaps("/version", "/version")).isTrue(); }
-    @Test public void test_renamed_param_overlaps() { assertThat(overlaps("/api/task/:id", "/api/task/:taskId")).isTrue(); }
-    @Test public void test_literal_shadows_param() { assertThat(overlaps("/api/task/ext-only", "/api/task/:id")).isTrue(); }
-    @Test public void test_query_string_is_ignored() { assertThat(overlaps("/api/foo?q=:q", "/api/foo")).isTrue(); }
-    @Test public void test_root_does_not_overlap_version() { assertThat(overlaps("/", "/version")).isFalse(); }
-    @Test public void test_different_literals_do_not_overlap() { assertThat(overlaps("/api/foo", "/api/bar")).isFalse(); }
-    @Test public void test_different_length_does_not_overlap() { assertThat(overlaps("/api/task/:id", "/api/task/:id/result")).isFalse(); }
-    @Test public void test_greedy_param_swallows_longer_pattern() { assertThat(overlaps("/api/index/search/:index/stats", "/api/index/search/:path:")).isTrue(); }
-    @Test public void test_greedy_param_is_symmetric() { assertThat(overlaps("/api/index/search/:path:", "/api/index/search/:index/stats")).isTrue(); }
-    @Test public void test_greedy_param_needs_same_prefix() { assertThat(overlaps("/api/other/search/x/y", "/api/index/search/:path:")).isFalse(); }
+    @Test
+    public void test_patterns_matching_the_same_urls_overlap() {
+        assertOverlap("/version", "/version");
+        assertOverlap("/api/task/:id", "/api/task/:taskId");
+        assertOverlap("/api/task/ext-only", "/api/task/:id");
+        assertOverlap("/api/foo?q=:q", "/api/foo");
+        assertOverlap("/api/index/search/:index/stats", "/api/index/search/:path:");
+        assertOverlap("/api/index/search/:path:", "/api/index/search/:index/stats");
+    }
+
+    @Test
+    public void test_patterns_never_matching_the_same_url_do_not_overlap() {
+        assertNoOverlap("/", "/version");
+        assertNoOverlap("/api/foo", "/api/bar");
+        assertNoOverlap("/api/task/:id", "/api/task/:id/result");
+        assertNoOverlap("/api/other/search/x/y", "/api/index/search/:path:");
+        assertNoOverlap("/api/project", "/api/project/");
+        assertNoOverlap("/api/a/b/c", "/api/a/:p:?x=:y");
+    }
 
     @Test
     public void test_exact_duplicate_says_extension_replaces_core_route() {
@@ -85,7 +102,7 @@ public class RouteOverlapDetectorTest {
 
         detector.warnOverlaps(ExtSamePatternResource.class);
 
-        assertThat(warnings.messages()).containsOnly(warning("GET /api/core/:id", ExtSamePatternResource.class,
+        assertThat(warnings()).containsOnly(warning("GET /api/core/:id", ExtSamePatternResource.class,
                 "replaces", "GET /api/core/:id", CoreResource.class));
     }
 
@@ -95,7 +112,7 @@ public class RouteOverlapDetectorTest {
 
         detector.warnOverlaps(ExtResource.class);
 
-        assertThat(warnings.messages()).containsOnly(warning("GET /api/core/ext", ExtResource.class,
+        assertThat(warnings()).containsOnly(warning("GET /api/core/ext", ExtResource.class,
                 "shadows", "GET /api/core/:id", CoreResource.class));
     }
 
@@ -105,7 +122,7 @@ public class RouteOverlapDetectorTest {
 
         detector.warnOverlaps(ExtShadowedResource.class);
 
-        assertThat(warnings.messages()).containsOnly(warning("GET /api/:any/:id", ExtShadowedResource.class,
+        assertThat(warnings()).containsOnly(warning("GET /api/:any/:id", ExtShadowedResource.class,
                 "is shadowed by", "GET /api/core/:id", CoreResource.class));
     }
 
@@ -115,8 +132,19 @@ public class RouteOverlapDetectorTest {
 
         detector.warnOverlaps(ExtRenamedResource.class);
 
-        assertThat(warnings.messages()).containsOnly(warning("GET /api/core/:coreId", ExtRenamedResource.class,
+        assertThat(warnings()).containsOnly(warning("GET /api/core/:coreId", ExtRenamedResource.class,
                 "may shadow or be shadowed by (undefined order)", "GET /api/core/:id", CoreResource.class));
+    }
+
+    @Test
+    public void test_one_warning_lists_every_core_route_an_extension_route_overlaps() {
+        detector.record(mock(Routes.class, RETURNS_SELF)).add(CoreResource.class).add(CoreLiteralResource.class);
+
+        detector.warnOverlaps(ExtShadowedResource.class);
+
+        assertThat(warnings()).containsOnly(warning("GET /api/:any/:id", ExtShadowedResource.class,
+                "is shadowed by", "GET /api/core/:id", CoreResource.class) + ", is shadowed by core route " +
+                "GET /api/core/literal (" + CoreLiteralResource.class.getName() + ")");
     }
 
     @Test
@@ -125,7 +153,7 @@ public class RouteOverlapDetectorTest {
 
         detector.warnOverlaps(ExtGetOnHeadResource.class);
 
-        assertThat(warnings.messages()).containsOnly(warning("GET /api/head/:id", ExtGetOnHeadResource.class,
+        assertThat(warnings()).containsOnly(warning("GET /api/head/:id", ExtGetOnHeadResource.class,
                 "may shadow or be shadowed by (undefined order)", "HEAD /api/head/:id", CoreHeadResource.class));
     }
 
@@ -135,7 +163,8 @@ public class RouteOverlapDetectorTest {
 
         detector.warnOverlaps(ExtOnPrefixedResource.class);
 
-        assertThat(warnings.messages()).hasSize(1);
+        assertThat(warnings()).containsOnly(warning("GET /p/api/core/x", ExtOnPrefixedResource.class,
+                "shadows", "GET /p/api/core/:id", CoreResource.class));
     }
 
     @Test
@@ -144,7 +173,8 @@ public class RouteOverlapDetectorTest {
 
         detector.warnOverlaps(ExtSamePatternResource.class);
 
-        assertThat(warnings.messages()).hasSize(1);
+        assertThat(warnings()).containsOnly(warning("GET /api/core/:id", ExtSamePatternResource.class,
+                "replaces", "GET /api/core/:id", CoreResource.class));
     }
 
     @Test
@@ -155,7 +185,19 @@ public class RouteOverlapDetectorTest {
         detector.record(delegate).add(OtherResource.class).add(CoreResource.class);
         detector.warnOverlaps(ExtResource.class);
 
-        assertThat(warnings.messages()).hasSize(1);
+        assertThat(warnings()).containsOnly(warning("GET /api/core/ext", ExtResource.class,
+                "shadows", "GET /api/core/:id", CoreResource.class));
+    }
+
+    @Test
+    public void test_does_not_record_a_resource_the_routes_rejected() {
+        Routes delegate = mock(Routes.class);
+        when(delegate.add(CoreResource.class)).thenThrow(new IllegalArgumentException("rejected"));
+
+        assertThrows(IllegalArgumentException.class, () -> detector.record(delegate).add(CoreResource.class));
+        detector.warnOverlaps(ExtSamePatternResource.class);
+
+        assertThat(warnings()).isEmpty();
     }
 
     @Test
@@ -164,7 +206,7 @@ public class RouteOverlapDetectorTest {
 
         detector.warnOverlaps(ExtResource.class);
 
-        assertThat(warnings.messages()).isEmpty();
+        assertThat(warnings()).isEmpty();
     }
 
     @Test
@@ -173,7 +215,7 @@ public class RouteOverlapDetectorTest {
 
         detector.warnOverlaps(ExtUnderPluginsResource.class);
 
-        assertThat(warnings.messages()).containsOnly("extension route GET /plugins/my-plugin/:file (" +
+        assertThat(warnings()).containsOnly("extension route GET /plugins/my-plugin/:file (" +
                 ExtUnderPluginsResource.class.getName() + ") hides the files served under /plugins");
     }
 
@@ -183,7 +225,7 @@ public class RouteOverlapDetectorTest {
 
         detector.warnOverlaps(ExtGreedyResource.class);
 
-        assertThat(warnings.messages()).containsOnly("extension route GET /:path: (" +
+        assertThat(warnings()).containsOnly("extension route GET /:path: (" +
                 ExtGreedyResource.class.getName() + ") hides the files served under /plugins");
     }
 
@@ -193,7 +235,19 @@ public class RouteOverlapDetectorTest {
 
         detector.warnOverlaps(ExtResource.class);
 
-        assertThat(warnings.messages()).isEmpty();
+        assertThat(warnings()).isEmpty();
+    }
+
+    private List<String> warnings() {
+        return logback.logs(RouteOverlapDetector.class);
+    }
+
+    private static void assertOverlap(String pattern, String otherPattern) {
+        assertThat(overlaps(pattern, otherPattern)).as(pattern + " overlaps " + otherPattern).isTrue();
+    }
+
+    private static void assertNoOverlap(String pattern, String otherPattern) {
+        assertThat(overlaps(pattern, otherPattern)).as(pattern + " does not overlap " + otherPattern).isFalse();
     }
 
     private static String warning(String extensionRoute, Class<?> extension, String outcome, String coreRoute, Class<?> core) {
