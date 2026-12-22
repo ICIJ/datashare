@@ -2,6 +2,9 @@ package org.icij.datashare.text.artifact;
 
 import org.icij.datashare.text.Document;
 import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
+import org.apache.tika.exception.TikaException;
+import org.xml.sax.SAXException;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -25,19 +28,19 @@ public class RawArtifact extends AbstractArtifact {
     }
 
     @Override
-    protected ManifestEntry extract(ArtifactContext context) throws Exception {
+    protected ManifestEntry extract(ArtifactContext context) throws ArtifactException {
         Document document = context.document();
         ManifestEntry entry = entryFor(document);
         try {
             // extract-lib writes the raw/raw.json bytes for the embedded subtree as a side effect.
             context.sources().extractEmbeddedSources(context.project(), document);
-        } catch (Exception extractionFailure) {
+        } catch (IOException | TikaException | SAXException extractionFailure) {
             // The walk writes as it goes, so it can fail further along the root's tree with this
             // document's own bytes already written: those bytes are the artifact, and classifying
             // another node's failure onto this one records "no payload" over a payload that is there,
             // permanently. A root advertises no payload of its own, so nothing on disk answers for it.
             if (document.isRootDocument() || isPayloadMissing(context.docArtifactDir(), entry)) {
-                throw extractionFailure;
+                throw classify(context, extractionFailure);
             }
             return entry;
         }

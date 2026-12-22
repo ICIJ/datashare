@@ -16,9 +16,7 @@ import java.util.Map;
  *  keeps it can rewrite it in the current one; it is never serialized. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record ManifestEntry(ManifestEntryStatus status, Map<String, Object> fingerprint, Pages pages, String contentType,
-                            String filename, Double confidence, String label, String taskId,
-                            @JsonIgnore boolean legacy) {
+public record ManifestEntry(ManifestEntryStatus status, Map<String, Object> fingerprint, Pages pages, String contentType, String filename, Double confidence, String label, String taskId, @JsonIgnore boolean legacy) {
     static final String LEGACY_FINGERPRINT_KEY = "taskInput";
 
     public ManifestEntry(ManifestEntryStatus status, Map<String, Object> fingerprint, Pages pages, String contentType,
@@ -47,15 +45,15 @@ public record ManifestEntry(ManifestEntryStatus status, Map<String, Object> fing
 
     /** A payload split into one file per page (see {@link FilesystemPagination}). */
     public static ManifestEntry paginated(Map<String, Object> fingerprint, int total) {
-        return new ManifestEntry(null, fingerprint, new Pages(total, new FilesystemPagination()), null, null, null, null,
-                                 null);
+        return new ManifestEntry(null, fingerprint, new Pages(total, new FilesystemPagination()), null, null, null,
+                                 null, null);
     }
 
     /** A single content file split by half-open byte ranges, one per page. `total` is derived from the
      *  offsets themselves, so a producer cannot record a count that disagrees with the ranges it wrote. */
     public static ManifestEntry paginated(Map<String, Object> fingerprint, List<long[]> ranges) {
-        return new ManifestEntry(null, fingerprint, new Pages(ranges.size(), new ByteRangePagination(ranges)), null, null,
-                                 null, null, null);
+        return new ManifestEntry(null, fingerprint, new Pages(ranges.size(), new ByteRangePagination(ranges)), null,
+                                 null, null, null, null);
     }
 
     /** A node that was processed but has no payload to serve from its own dir (e.g. a root

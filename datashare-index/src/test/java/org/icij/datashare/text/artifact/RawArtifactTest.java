@@ -195,8 +195,9 @@ public class RawArtifactTest {
         new RawArtifact().produce(new ArtifactContext(project, doc, dir.getRoot().toPath(), sources));
     }
 
-    @Test(expected = ArtifactException.class)
-    public void test_produce_wraps_null_path_npe() throws Exception {
+    // A programming error is not a document failure to classify: it propagates to the stage's per-item catch-all.
+    @Test(expected = NullPointerException.class)
+    public void test_produce_lets_a_programming_error_propagate() throws Exception {
         SourceExtractor sources = mock(SourceExtractor.class);
         Project project = Project.project("prj");
         Document doc = mock(Document.class);

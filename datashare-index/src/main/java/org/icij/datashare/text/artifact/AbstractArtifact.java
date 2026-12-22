@@ -4,6 +4,7 @@ import org.apache.tika.exception.TikaConfigException;
 import org.apache.tika.exception.TikaException;
 import org.apache.tika.exception.TikaMemoryLimitException;
 import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
+import java.io.IOException;
 import java.nio.file.Path;
 import org.icij.datashare.utils.AtomicDirectorySwap;
 import org.xml.sax.SAXException;
@@ -35,13 +36,13 @@ public abstract class AbstractArtifact implements Artifact {
             throw unreadable;
         } catch (ArtifactException alreadyClassified) {
             throw alreadyClassified;
-        } catch (Exception failure) {
+        } catch (IOException failure) {
             throw classify(context, failure);
         }
     }
 
     /** Write the payload under context.docArtifactDir() and return the entry to record. */
-    protected abstract ManifestEntry extract(ArtifactContext context) throws Exception;
+    protected abstract ManifestEntry extract(ArtifactContext context) throws IOException, ArtifactException;
 
     /** Use {@code !exists}, not {@code notExists}: a path the filesystem will not answer for counts as absent. */
     protected abstract boolean payloadMissing(Path docArtifactDir, ManifestEntry entry);
