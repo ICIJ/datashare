@@ -780,8 +780,9 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
                       });
         recordedRoutes.filter(StatusCidrFilter.class);
         addModeConfiguration(recordedRoutes);
+        // plugins are static routes, served after every resource route: binding them first changes no precedence
+        addPluginsConfiguration(recordedRoutes);
         addExtensionsConfiguration(routes, coreRoutes);
-        addPluginsConfiguration(routes);
         return routes;
     }
 

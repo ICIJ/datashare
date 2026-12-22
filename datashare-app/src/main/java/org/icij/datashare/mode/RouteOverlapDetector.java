@@ -21,6 +21,7 @@ public class RouteOverlapDetector {
     private record Route(String httpMethod, String pattern, Class<?> resource) {}
 
     private final List<Route> coreRoutes = new ArrayList<>();
+    private final List<String> boundFolders = new ArrayList<>();
 
     /** @return routes recording every resource class added through it, before delegating */
     public Routes record(Routes delegate) {
@@ -30,6 +31,8 @@ public class RouteOverlapDetector {
                                                        args[args.length - 1] instanceof Class<?> resource) {
                                                        String prefix = args.length == 2 ? (String) args[0] : "";
                                                        parse(prefix, resource, coreRoutes);
+                                                   } else if ("bind".equals(method.getName())) {
+                                                       boundFolders.add((String) args[0]);
                                                    }
                                                    try {
                                                        Object result = method.invoke(delegate, args);
@@ -54,6 +57,15 @@ public class RouteOverlapDetector {
                                 core.resource.getName());
                 }
             }
+            // static files are only served for GET/HEAD, after every resource route
+            if (extension.httpMethod.equals("GET") || extension.httpMethod.equals("HEAD")) {
+                for (String folder : boundFolders) {
+                    if (isUnder(extension.pattern, folder)) {
+                        logger.warn("extension route {} {} ({}) hides the files served under {}", extension.httpMethod,
+                                    extension.pattern, extension.resource.getName(), folder);
+                    }
+                }
+            }
         }
     }
 
@@ -75,6 +87,13 @@ public class RouteOverlapDetector {
             }
         }
         return true;
+    }
+
+    private static boolean isUnder(String pattern, String folder) {
+        String[] segments = segments(pattern);
+        String[] folderSegments = segments(folder);
+        return segments.length > folderSegments.length &&
+               overlaps(String.join("/", Arrays.copyOf(segments, folderSegments.length)), folder);
     }
 
     private static boolean isGreedy(String segment) {

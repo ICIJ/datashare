@@ -12,6 +12,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.slf4j.LoggerFactory;
 
+import java.io.File;
 import java.util.List;
 
 import static org.fest.assertions.Assertions.assertThat;
@@ -82,6 +83,27 @@ public class RouteOverlapDetectorTest {
         detector.record(mock(Routes.class)).add(CoreResource.class);
         detector.warnOverlaps(ExtRenamedResource.class);
         assertThat(warnings().get(0)).excludes("replaces").contains("shadow");
+    }
+
+    public static class ExtUnderPluginsResource {
+        @Get("/plugins/my-plugin/:file") public String get(String file) { return file; }
+        @Post("/plugins/my-plugin/:file") public String post(String file) { return file; }
+    }
+
+    @Test
+    public void warns_when_extension_get_route_hides_a_bound_folder() {
+        detector.record(mock(Routes.class)).bind("/plugins", new File("plugins"));
+        detector.warnOverlaps(ExtUnderPluginsResource.class);
+        assertThat(warnings()).hasSize(1);
+        assertThat(warnings().get(0)).contains("GET").contains("/plugins/my-plugin/:file").contains("ExtUnderPluginsResource")
+                .contains("/plugins");
+    }
+
+    @Test
+    public void does_not_warn_for_route_outside_bound_folder() {
+        detector.record(mock(Routes.class)).bind("/plugins", new File("plugins"));
+        detector.warnOverlaps(ExtResource.class);
+        assertThat(warnings()).isEmpty();
     }
 
     @Test
