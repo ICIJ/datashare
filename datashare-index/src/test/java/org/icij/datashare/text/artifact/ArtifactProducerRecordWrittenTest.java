@@ -1,6 +1,7 @@
 package org.icij.datashare.text.artifact;
 
 import org.icij.datashare.text.Document;
+import org.icij.datashare.text.Project;
 import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
 import org.junit.Before;
 import org.junit.Rule;
@@ -14,7 +15,7 @@ import java.util.List;
 import static org.fest.assertions.Assertions.assertThat;
 import static org.icij.datashare.text.DocumentBuilder.createDoc;
 
-public class ManifestRecorderTest {
+public class ArtifactProducerRecordWrittenTest {
     private static final String EMBEDDED_ID = "eeee1111222233334444555566667777";
     private static final String TASK_ID = "org.icij.datashare.tasks.IndexTask-a1b2c3";
     @Rule public TemporaryFolder tmp = new TemporaryFolder();
@@ -29,8 +30,23 @@ public class ManifestRecorderTest {
         return tmp.getRoot().toPath().resolve("prj");
     }
 
-    private ManifestRecorder recorder(boolean force) {
-        return new ManifestRecorder(repository, ArtifactPath.of(tmp.getRoot().toPath()), "prj", List.of(raw), force, TASK_ID);
+    private Recorder recorder(boolean force) {
+        return new Recorder(List.of(raw), force);
+    }
+
+    private class Recorder {
+        private final List<Artifact> selected;
+        private final boolean force;
+
+        Recorder(List<Artifact> selected, boolean force) {
+            this.selected = selected;
+            this.force = force;
+        }
+
+        void record(Document document) throws Exception {
+            new ArtifactProducer(repository, () -> false, TASK_ID).recordWritten(selected, Project.project("prj"), document,
+                                                                         ArtifactPath.dir(projectRoot(), document.getId()), force);
+        }
     }
 
     private Document embedded(String id) {
@@ -140,7 +156,7 @@ public class ManifestRecorderTest {
     @Test
     public void test_no_op_when_raw_not_selected() throws Exception {
         Document doc = embedded(EMBEDDED_ID);
-        ManifestRecorder recorder = new ManifestRecorder(repository, ArtifactPath.of(tmp.getRoot().toPath()), "prj", List.of(), false, TASK_ID);
+        Recorder recorder = new Recorder(List.of(), false);
 
         recorder.record(doc);
 

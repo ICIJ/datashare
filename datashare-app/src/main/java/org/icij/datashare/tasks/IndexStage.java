@@ -15,13 +15,16 @@ import org.icij.datashare.asynctasks.StageContext;
 import org.icij.datashare.asynctasks.StageProcessor;
 import org.icij.datashare.asynctasks.StageResult;
 import org.icij.datashare.text.DocReference;
+import org.icij.datashare.text.Document;
+import org.icij.datashare.text.Project;
 import org.icij.datashare.text.artifact.Artifact;
 import org.icij.datashare.text.artifact.ArtifactRegistry;
 import org.icij.datashare.text.artifact.ArtifactType;
 import org.icij.datashare.text.indexing.elasticsearch.ArtifactPath;
 import org.icij.datashare.text.artifact.ManifestRepository;
 import org.icij.datashare.text.artifact.NoopManifestRepository;
-import org.icij.datashare.text.artifact.ManifestRecorder;
+import org.apache.commons.io.function.IOConsumer;
+import org.icij.datashare.text.artifact.ArtifactProducer;
 import org.icij.datashare.text.indexing.Indexer;
 import org.icij.datashare.text.indexing.LanguageGuesser;
 import org.icij.datashare.text.indexing.elasticsearch.ElasticsearchSpewer;
@@ -166,14 +169,14 @@ public class IndexStage implements StageProcessor<Path, String> {
     }
 
     /** The recorder for a run that opted in to --artifacts, null otherwise. */
-    private ManifestRecorder manifestRecorder(Config config, Extractor extractor, String taskId) {
+    private IOConsumer<Document> manifestRecorder(Config config, Extractor extractor, String taskId) {
         ArtifactOptions artifactOptions = config.artifactOptions();
-        return artifactProjectRoot(artifactOptions).map(projectRoot -> {
+        return artifactProjectRoot(artifactOptions).<IOConsumer<Document>>map(projectRoot -> {
             List<Artifact> selected = ArtifactRegistry.withDefaults(config.indexOptions().extractor())
                                                       .select(config.properties().get(ARTIFACTS_OPT).orElse(null));
             boolean artifactStageRuns = new PipelineHelper(config.properties()).stages.contains(Stage.ARTIFACT);
             boolean rawSelected = selected.stream().anyMatch(artifact -> artifact.type() == ArtifactType.RAW);
-            // Only raw falls out of the streaming parse (see ManifestRecorder): a selection naming any
+            // Only raw falls out of the streaming parse (see Artifact#entryForWrittenPayload): a selection naming any
             // other type reads as a promise this stage does not keep, so say so rather than drop it in
             // silence. Silent when ARTIFACT is coming, since the run does produce them then: a warning
             // that fires on a correct run is one nobody reads. Once per run, not per document.
@@ -192,8 +195,11 @@ public class IndexStage implements StageProcessor<Path, String> {
             if (rawSelected || artifactStageRuns) {
                 extractor.setEmbedOutputPath(projectRoot);
             }
-            return new ManifestRecorder(manifests, location, artifactOptions.projectName(), selected,
-                                        artifactOptions.force(), taskId);
+            Project project = Project.project(artifactOptions.projectName());
+            ArtifactProducer producer = new ArtifactProducer(manifests, () -> false, taskId);
+            return document -> producer.recordWritten(selected, project, document,
+                                                      location.docDir(project.getName(), document.getId()),
+                                                      artifactOptions.force());
         }).orElse(null);
     }
 
