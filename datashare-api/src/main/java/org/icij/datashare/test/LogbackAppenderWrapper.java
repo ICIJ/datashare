@@ -37,6 +37,11 @@ public class LogbackAppenderWrapper {
         return appender.events.stream().map(ILoggingEvent::getFormattedMessage).collect(Collectors.toList());
     }
 
+    public List<String> logs(String loggerName) {
+        return appender.events.stream().filter(e -> e.getLoggerName().equals(loggerName))
+                              .map(ILoggingEvent::getFormattedMessage).collect(Collectors.toList());
+    }
+
     private static Logger createLogger(AppenderBase<ILoggingEvent> appender) {
         ILoggerFactory lc = LoggerFactory.getILoggerFactory();
         PatternLayoutEncoder ple = new PatternLayoutEncoder();
