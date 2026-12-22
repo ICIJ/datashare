@@ -339,8 +339,7 @@ public class EntitiesIndexRebuilderTest {
         long budget = 4 * 1024;
         Indexer counting = spy(indexer);
 
-        int written = new EntitiesIndexRebuilder(counting, statements, SourceDocumentsFetcher.BATCH_SIZE, budget,
-                                                 EntitiesIndexRebuilder.MAX_SOURCE_DOCUMENTS).rebuild("prj");
+        int written = rebuilder(counting, budget).rebuild("prj");
 
         assertThat(written).isEqualTo(3);
         verify(counting, times(1)).bulkAdd(anyString(), anyList());
@@ -412,8 +411,7 @@ public class EntitiesIndexRebuilderTest {
         statements.entities.add(found("person-many", "doc-a", "doc-b", "doc-c"));
         int maxSourceDocuments = 2;
         Indexer counting = spy(indexer);
-        EntitiesIndexRebuilder capped = new EntitiesIndexRebuilder(counting, statements,
-                SourceDocumentsFetcher.BATCH_SIZE, EntitiesIndexRebuilder.BULK_BYTES, maxSourceDocuments);
+        EntitiesIndexRebuilder capped = cappedRebuilder(counting, maxSourceDocuments);
 
         int written = capped.rebuild("prj");
 
@@ -429,8 +427,7 @@ public class EntitiesIndexRebuilderTest {
         addDocument(pdf("doc-b"));
         statements.entities.add(found("person-two", "doc-a", "doc-b"));
         int maxSourceDocuments = 2;
-        EntitiesIndexRebuilder capped = new EntitiesIndexRebuilder(indexer, statements,
-                SourceDocumentsFetcher.BATCH_SIZE, EntitiesIndexRebuilder.BULK_BYTES, maxSourceDocuments);
+        EntitiesIndexRebuilder capped = cappedRebuilder(indexer, maxSourceDocuments);
 
         capped.rebuild("prj");
 
@@ -447,8 +444,7 @@ public class EntitiesIndexRebuilderTest {
         statements.entities.add(found("person-c", "doc-c"));
         int maxSourceDocuments = 2;
         Indexer counting = spy(indexer);
-        EntitiesIndexRebuilder capped = new EntitiesIndexRebuilder(counting, statements,
-                SourceDocumentsFetcher.BATCH_SIZE, EntitiesIndexRebuilder.BULK_BYTES, maxSourceDocuments);
+        EntitiesIndexRebuilder capped = cappedRebuilder(counting, maxSourceDocuments);
 
         capped.rebuild("prj");
 
@@ -494,6 +490,11 @@ public class EntitiesIndexRebuilderTest {
     private EntitiesIndexRebuilder rebuilder(Indexer indexer, long bulkBytes) {
         return new EntitiesIndexRebuilder(indexer, statements, SourceDocumentsFetcher.BATCH_SIZE, bulkBytes,
                                           EntitiesIndexRebuilder.MAX_SOURCE_DOCUMENTS);
+    }
+
+    private EntitiesIndexRebuilder cappedRebuilder(Indexer indexer, int maxSourceDocuments) {
+        return new EntitiesIndexRebuilder(indexer, statements, SourceDocumentsFetcher.BATCH_SIZE,
+                                          EntitiesIndexRebuilder.BULK_BYTES, maxSourceDocuments);
     }
 
     private void addDocument(Document document) throws IOException {
