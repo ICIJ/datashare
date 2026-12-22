@@ -6,6 +6,7 @@ import org.elasticsearch.client.Request;
 import org.icij.datashare.PropertiesProvider;
 import org.icij.datashare.json.JsonObjectMapper;
 import org.icij.datashare.test.ElasticsearchRule;
+import org.icij.datashare.test.LogbackAppenderWrapper;
 import org.icij.datashare.text.ContentTypeCategory;
 import org.icij.datashare.text.Document;
 import org.icij.datashare.text.Language;
@@ -434,6 +435,28 @@ public class EntitiesIndexRebuilderTest {
         capped.rebuild("prj");
 
         assertThat(search(term("sourceDocuments.contentType", "\"application/pdf\""))).contains("person-two");
+    }
+
+    @Test
+    public void test_an_entity_over_the_document_cap_and_the_budget_does_not_claim_to_drop_its_source_documents()
+            throws Exception {
+        String[] longIds = new String[3];
+        for (int i = 0; i < 3; i++) {
+            longIds[i] = "d".repeat(2000) + "-" + i;
+        }
+        statements.entities.add(found("person-huge", longIds));
+        long budget = 4 * 1024;
+        int maxSourceDocuments = 2;
+        LogbackAppenderWrapper logs = new LogbackAppenderWrapper();
+
+        try {
+            new EntitiesIndexRebuilder(indexer, statements, SourceDocumentsFetcher.BATCH_SIZE, budget,
+                                       maxSourceDocuments).rebuild("prj");
+
+            assertThat(logs.logs().stream().noneMatch(log -> log.contains("dropping its source documents"))).isTrue();
+        } finally {
+            logs.reset();
+        }
     }
 
     private long threeSameSizeEntities() throws IOException {
