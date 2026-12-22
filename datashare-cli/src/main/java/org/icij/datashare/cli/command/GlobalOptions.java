@@ -122,6 +122,11 @@ public class GlobalOptions {
     @Option(names = {"--temporalNamespace"}, description = "Temporal namespace", defaultValue = "datashare-default",
             scope = ScopeType.INHERIT)
     String temporalNamespace;
+    @Option(names = {"--metricsPort"},
+            description = "Port serving the Prometheus metrics of the process on /metrics, apart from the " +
+                          "application port (metrics are off when unset). The endpoint is not authenticated: " +
+                          "restrict who can reach this port at the network level", scope = ScopeType.INHERIT)
+    Integer metricsPort;
 
     /** Converts the parsed global option fields into a Properties map for the rest of the application. */
     public Properties toProperties() {
@@ -162,6 +167,7 @@ public class GlobalOptions {
         DatashareOptions.putIfNotNull(props, DatashareCliOptions.TEMPORAL_ADDRESS_OPT, temporalAddress);
         DatashareOptions.putIfNotNull(props, DatashareCliOptions.TEMPORAL_NAMESPACE_OPT, temporalNamespace);
         DatashareOptions.putIfNotNull(props, AUTH_USERS_PROVIDER_OPT, authUsersProvider);
+        DatashareOptions.putIfNotNull(props, METRICS_PORT_OPT, metricsPort);
         return props;
     }
 
