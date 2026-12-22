@@ -46,29 +46,39 @@ public class RouteOverlapDetector {
         for (Route extension : extensionRoutes) {
             for (Route core : coreRoutes) {
                 if (extension.httpMethod.equals(core.httpMethod) && overlaps(extension.pattern, core.pattern)) {
-                    logger.warn(
-                            "extension route {} {} ({}) overlaps core route {} ({}): the extension wins on an exact " +
-                            "match, otherwise the route with fewer parameters", extension.httpMethod, extension.pattern,
-                            extension.resource.getName(), core.pattern, core.resource.getName());
+                    // fluent-http keeps the last route added for an identical method + pattern string only
+                    String outcome = extension.pattern.equals(core.pattern) ? "replaces" :
+                                     "may shadow or be shadowed by (fluent-http route order decides)";
+                    logger.warn("extension route {} {} ({}) {} core route {} ({})", extension.httpMethod,
+                                extension.pattern, extension.resource.getName(), outcome, core.pattern,
+                                core.resource.getName());
                 }
             }
         }
     }
 
-    /** Same segment count, and each segment pair is equal or one of them is a parameter. Query strings are ignored. */
+    /**
+     * Each common segment pair is equal or one of them is a parameter, and the lengths are equal unless the shorter
+     * pattern ends with a greedy parameter ({@code :path:}), which matches the remaining segments. Query strings are ignored.
+     */
     static boolean overlaps(String pattern, String otherPattern) {
         String[] segments = segments(pattern);
         String[] otherSegments = segments(otherPattern);
-        if (segments.length != otherSegments.length) {
+        String[] shorter = segments.length <= otherSegments.length ? segments : otherSegments;
+        if (segments.length != otherSegments.length && !(shorter.length > 0 && isGreedy(shorter[shorter.length - 1]))) {
             return false;
         }
-        for (int i = 0; i < segments.length; i++) {
+        for (int i = 0; i < shorter.length; i++) {
             if (!segments[i].equals(otherSegments[i]) && !segments[i].startsWith(":") &&
                 !otherSegments[i].startsWith(":")) {
                 return false;
             }
         }
         return true;
+    }
+
+    private static boolean isGreedy(String segment) {
+        return segment.length() > 2 && segment.startsWith(":") && segment.endsWith(":");
     }
 
     private static String[] segments(String pattern) {

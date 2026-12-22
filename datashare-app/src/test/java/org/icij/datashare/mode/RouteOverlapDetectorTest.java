@@ -58,6 +58,32 @@ public class RouteOverlapDetectorTest {
     @Test public void different_literals_do_not_overlap() { assertThat(overlaps("/api/foo", "/api/bar")).isFalse(); }
     @Test public void different_length_does_not_overlap() { assertThat(overlaps("/api/task/:id", "/api/task/:id/result")).isFalse(); }
 
+    @Test public void greedy_param_swallows_longer_pattern() { assertThat(overlaps("/api/index/search/:index/stats", "/api/index/search/:path:")).isTrue(); }
+    @Test public void greedy_param_is_symmetric() { assertThat(overlaps("/api/index/search/:path:", "/api/index/search/:index/stats")).isTrue(); }
+    @Test public void greedy_param_needs_same_prefix() { assertThat(overlaps("/api/other/search/x/y", "/api/index/search/:path:")).isFalse(); }
+
+    public static class ExtRenamedResource {
+        @Get("/api/core/:coreId") public String ext(String id) { return id; }
+    }
+
+    public static class ExtSamePatternResource {
+        @Get("/api/core/:id") public String ext(String id) { return id; }
+    }
+
+    @Test
+    public void exact_duplicate_says_extension_replaces_core_route() {
+        detector.record(mock(Routes.class)).add(CoreResource.class);
+        detector.warnOverlaps(ExtSamePatternResource.class);
+        assertThat(warnings().get(0)).contains("replaces");
+    }
+
+    @Test
+    public void renamed_param_does_not_claim_extension_wins() {
+        detector.record(mock(Routes.class)).add(CoreResource.class);
+        detector.warnOverlaps(ExtRenamedResource.class);
+        assertThat(warnings().get(0)).excludes("replaces").contains("shadow");
+    }
+
     @Test
     public void warns_on_extension_route_over_core_route() {
         detector.record(mock(Routes.class)).add(CoreResource.class);
