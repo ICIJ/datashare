@@ -29,7 +29,7 @@ public enum ArtifactType {
     /** The config-only fingerprint recorded in the manifest for this type at the given producer
      *  version. Centralised here so every producer builds the same {type, version} shape and the
      *  keys cannot drift across artifacts. */
-    public Map<String, Object> taskInput(int version) {
+    public Map<String, Object> fingerprint(int version) {
         return Map.of("type", token, "version", version);
     }
 

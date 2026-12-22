@@ -28,7 +28,7 @@ public class StructureArtifact extends AbstractArtifact {
     private static final ArtifactType TYPE = ArtifactType.STRUCTURE;
     // Tika.getString() returns "Apache Tika <version>"; extract-lib strips the same prefix.
     private static final String TIKA_PREFIX = "Apache Tika";
-    // Read once: Tika.getString() re-reads a jar resource, and taskInput() is called per document.
+    // Read once: Tika.getString() re-reads a jar resource, and fingerprint() is called per document.
     private static final String TIKA_VERSION = Tika.getString().replace(TIKA_PREFIX, "").strip();
     private final StructureMarkdownExtractor extractor = new StructureMarkdownExtractor();
     private final boolean ocr;
@@ -41,21 +41,21 @@ public class StructureArtifact extends AbstractArtifact {
     }
 
     @Override
-    public Map<String, Object> taskInput() {
+    public Map<String, Object> fingerprint() {
         // The run's OCR setting is the best this document-less overload can do; what actually rendered
         // a document is the overload below. Same split as PageArtifact.
-        return taskInput(runOcrSettings());
+        return fingerprint(runOcrSettings());
     }
 
     @Override
-    public Map<String, Object> taskInput(Document document) {
+    public Map<String, Object> fingerprint(Document document) {
         // The OCR that made these pages, not the one the run asked for, or re-indexing with OCR on
         // would change nothing the fingerprint sees and skip-if-current would serve the OCR-free pages
-        // forever. Same reasoning as {@link PageArtifact#taskInput(Document)}.
-        return taskInput(ocrSettings(document));
+        // forever. Same reasoning as {@link PageArtifact#fingerprint(Document)}.
+        return fingerprint(ocrSettings(document));
     }
 
-    private static Map<String, Object> taskInput(OcrSettings ocr) {
+    private static Map<String, Object> fingerprint(OcrSettings ocr) {
         // A fingerprint of the code that made the bytes, so skip-if-current sees pages an earlier release
         // rendered as stale: Tika renders the XHTML, extract-lib owns the parser set (the resilient PST
         // one), and the datashare version covers what this class decides (page grouping, safelist,
@@ -85,7 +85,7 @@ public class StructureArtifact extends AbstractArtifact {
             // different thing from the EMPTY of a raw entry, which means there is nothing to serve at all.
             List<Page> pages = parse(source, context.document());
             writePages(context.docArtifactDir(), pages);
-            return ManifestEntry.paginated(taskInput(context.document()), pages.size());
+            return ManifestEntry.paginated(fingerprint(context.document()), pages.size());
         }
     }
 

@@ -29,7 +29,7 @@ public class PageArtifact extends AbstractArtifact {
     private static final ArtifactType TYPE = ArtifactType.PAGE;
     // Tika.getString() returns "Apache Tika <version>"; extract-lib strips the same prefix.
     private static final String TIKA_PREFIX = "Apache Tika";
-    // Read once: Tika.getString() re-reads a jar resource, and taskInput() is called per document.
+    // Read once: Tika.getString() re-reads a jar resource, and fingerprint() is called per document.
     private static final String TIKA_VERSION = Tika.getString().replace(TIKA_PREFIX, "").strip();
     private final boolean ocr;
     private final Options<String> extractorOptions;
@@ -41,25 +41,25 @@ public class PageArtifact extends AbstractArtifact {
     }
 
     @Override
-    public Map<String, Object> taskInput() {
+    public Map<String, Object> fingerprint() {
         // A fingerprint of the code that made the bytes, as StructureArtifact records: Tika renders the
         // text, extract-lib owns the parser set and the page splitting, and the datashare version covers
         // what this class decides. The run's OCR setting is the best this document-less overload can do;
         // what actually paginated a document is the overload below.
-        return taskInput(ocr);
+        return fingerprint(ocr);
     }
 
     @Override
-    public Map<String, Object> taskInput(Document document) {
+    public Map<String, Object> fingerprint(Document document) {
         // The OCR that made these pages, not the one the run asked for: extractPages() turns OCR off for
         // a document indexed without it, so the run's flag alone stamps OCR-free pages as OCR'd. Re-index
         // that file with OCR on and nothing the fingerprint sees changes (same bytes, same digest, same
         // artifact dir), so skip-if-current serves the OCR-free pages forever. Still config, not data:
         // the same document under the same run config compares equal in any batch.
-        return taskInput(ocr && document.getOcrParser() != null);
+        return fingerprint(ocr && document.getOcrParser() != null);
     }
 
-    private static Map<String, Object> taskInput(boolean ocr) {
+    private static Map<String, Object> fingerprint(boolean ocr) {
         return Map.of("pipeline", "tika", "version", TIKA_VERSION, "ocr", ocr, "extract", BuildVersions.EXTRACT,
                       "datashare", BuildVersions.DATASHARE);
     }
@@ -75,9 +75,9 @@ public class PageArtifact extends AbstractArtifact {
             // An earlier run's content.txt would otherwise stay on disk, described by no manifest
             // entry and still served by any reader that lists the directory.
             discardPayload(context.docArtifactDir());
-            return ManifestEntry.empty(taskInput(document));
+            return ManifestEntry.empty(fingerprint(document));
         }
-        return ManifestEntry.paginated(taskInput(document), writePages(context, pages));
+        return ManifestEntry.paginated(fingerprint(document), writePages(context, pages));
     }
 
     // One file for every page, swapped in whole, so its existence answers for the payload: the

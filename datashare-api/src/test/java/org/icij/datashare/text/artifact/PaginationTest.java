@@ -18,7 +18,7 @@ public class PaginationTest {
         JsonNode entry = mapper.valueToTree(
                 ManifestEntry.paginated(Map.of("pipeline", "tika"), 12).withStatus(ManifestEntryStatus.COMPLETE));
 
-        // Page attributes belong under `pages`, never beside status and taskInput.
+        // Page attributes belong under `pages`, never beside status and fingerprint.
         assertThat(entry.get("total")).isNull();
         assertThat(entry.get("pages").get("total").asInt()).isEqualTo(12);
         assertThat(entry.get("pages").get("pagination").get("type").asText()).isEqualTo("filesystem");
@@ -56,9 +56,9 @@ public class PaginationTest {
 
     @Test
     public void test_byte_ranges_total_is_derived_from_the_range_count() {
-        Map<String, Object> taskInput = Map.of("pipeline", "tika");
-        assertThat(ManifestEntry.paginated(taskInput,
+        Map<String, Object> fingerprint = Map.of("pipeline", "tika");
+        assertThat(ManifestEntry.paginated(fingerprint,
                 List.of(new long[]{0, 1}, new long[]{1, 2}, new long[]{2, 3})).pages().total()).isEqualTo(3);
-        assertThat(ManifestEntry.paginated(taskInput, List.of()).pages().total()).isEqualTo(0);
+        assertThat(ManifestEntry.paginated(fingerprint, List.of()).pages().total()).isEqualTo(0);
     }
 }

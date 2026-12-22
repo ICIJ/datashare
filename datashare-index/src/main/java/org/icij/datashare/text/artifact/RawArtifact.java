@@ -20,8 +20,8 @@ public class RawArtifact extends AbstractArtifact {
     }
 
     @Override
-    public Map<String, Object> taskInput() {
-        return TYPE.taskInput(VERSION);
+    public Map<String, Object> fingerprint() {
+        return TYPE.fingerprint(VERSION);
     }
 
     @Override
@@ -83,8 +83,8 @@ public class RawArtifact extends AbstractArtifact {
 
     public ManifestEntry entryFor(Document document) {
         if (document.isRootDocument()) {
-            return ManifestEntry.empty(taskInput());
+            return ManifestEntry.empty(fingerprint());
         }
-        return ManifestEntry.singleFile(taskInput(), document.getContentType(), document.getName());
+        return ManifestEntry.singleFile(fingerprint(), document.getContentType(), document.getName());
     }
 }

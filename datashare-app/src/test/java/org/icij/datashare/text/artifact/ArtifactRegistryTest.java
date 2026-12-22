@@ -20,7 +20,7 @@ public class ArtifactRegistryTest {
             return type;
         }
 
-        public java.util.Map<String, Object> taskInput() {
+        public java.util.Map<String, Object> fingerprint() {
             return java.util.Map.of("type", type.token());
         }
 
@@ -29,7 +29,7 @@ public class ArtifactRegistryTest {
         }
 
         public ManifestEntry produce(ArtifactContext c) {
-            return ManifestEntry.empty(taskInput());
+            return ManifestEntry.empty(fingerprint());
         }
     }
 
@@ -44,7 +44,7 @@ public class ArtifactRegistryTest {
     @Test
     public void test_an_unknown_ocr_strategy_degrades_to_no_ocr_as_extract_does() {
         ArtifactRegistry defaults = ArtifactRegistry.withDefaults(new PropertiesProvider(Map.of("ocrStrategy", "NOPE")).toRecord(ExtractorOptions.class));
-        assertThat(defaults.select("structure").get(0).taskInput().get("ocrStrategy")).isEqualTo("NO_OCR");
+        assertThat(defaults.select("structure").get(0).fingerprint().get("ocrStrategy")).isEqualTo("NO_OCR");
     }
 
     @Test

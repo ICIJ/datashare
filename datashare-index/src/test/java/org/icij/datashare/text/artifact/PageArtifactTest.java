@@ -62,11 +62,11 @@ public class PageArtifactTest {
 
     @Test
     public void test_task_input_is_the_tika_pipeline_its_version_and_the_run_ocr_setting() {
-        Map<String, Object> taskInput = new PageArtifact(true, Options.from(Map.of())).taskInput();
+        Map<String, Object> fingerprint = new PageArtifact(true, Options.from(Map.of())).fingerprint();
 
-        assertThat(taskInput.get("pipeline")).isEqualTo("tika");
-        assertThat(taskInput.get("ocr")).isEqualTo(true);
-        String version = (String) taskInput.get("version");
+        assertThat(fingerprint.get("pipeline")).isEqualTo("tika");
+        assertThat(fingerprint.get("ocr")).isEqualTo(true);
+        String version = (String) fingerprint.get("version");
         assertThat(version).excludes("Apache");
         assertThat(version.split("\\.").length).isEqualTo(3);
     }
@@ -76,17 +76,17 @@ public class PageArtifactTest {
         // Tika's version does not cover the page splitting: extract-lib owns the parser set and the
         // handler that cuts the pages, and this class decides how they are stored. Without both, a
         // release that changes either leaves every existing page artifact looking current.
-        Map<String, Object> taskInput = new PageArtifact(true, Options.from(Map.of())).taskInput();
+        Map<String, Object> fingerprint = new PageArtifact(true, Options.from(Map.of())).fingerprint();
 
-        assertThat(taskInput.get("extract")).isEqualTo(BuildVersions.EXTRACT);
-        assertThat(taskInput.get("datashare")).isEqualTo(BuildVersions.DATASHARE);
+        assertThat(fingerprint.get("extract")).isEqualTo(BuildVersions.EXTRACT);
+        assertThat(fingerprint.get("datashare")).isEqualTo(BuildVersions.DATASHARE);
     }
 
     @Test
     public void test_task_input_records_ocr_off_when_the_run_disabled_it() {
-        assertThat(new PageArtifact(false, Options.from(Map.of())).taskInput().get("ocr")).isEqualTo(false);
-        assertThat(new PageArtifact(false, Options.from(Map.of())).taskInput())
-                .isNotEqualTo(new PageArtifact(true, Options.from(Map.of())).taskInput());
+        assertThat(new PageArtifact(false, Options.from(Map.of())).fingerprint().get("ocr")).isEqualTo(false);
+        assertThat(new PageArtifact(false, Options.from(Map.of())).fingerprint())
+                .isNotEqualTo(new PageArtifact(true, Options.from(Map.of())).fingerprint());
     }
 
     // A two-page PDF with real text: no tesseract needed, and each page has a distinct body so the
@@ -392,7 +392,7 @@ public class PageArtifactTest {
         assertThat(entry.status()).isEqualTo(ManifestEntryStatus.EMPTY);
         assertThat(entry.isTerminal()).isTrue();
         assertThat(entry.pages()).isNull();
-        assertThat(entry.taskInput().get("pipeline")).isEqualTo("tika");
+        assertThat(entry.fingerprint().get("pipeline")).isEqualTo("tika");
         assertThat(Files.exists(ArtifactPath.payloadDir(context.docArtifactDir(), ArtifactType.PAGE))).isFalse();
     }
 
@@ -491,10 +491,10 @@ public class PageArtifactTest {
         Document ocred = createDoc(notOcred.getId()).with(notOcred.getPath()).ofContentType("application/pdf")
                 .withOcrParser("org.icij.extract.parser.ocr.OCRParserAdapter").build();
 
-        assertThat(withOcrRun.taskInput(notOcred).get("ocr")).isEqualTo(false);
-        assertThat(withOcrRun.taskInput(ocred).get("ocr")).isEqualTo(true);
+        assertThat(withOcrRun.fingerprint(notOcred).get("ocr")).isEqualTo(false);
+        assertThat(withOcrRun.fingerprint(ocred).get("ocr")).isEqualTo(true);
         // The run's flag still counts: with OCR off the extractor has it off, whatever the document says.
-        assertThat(new PageArtifact(false, Options.from(Map.of("ocr", "false"))).taskInput(ocred).get("ocr"))
+        assertThat(new PageArtifact(false, Options.from(Map.of("ocr", "false"))).fingerprint(ocred).get("ocr"))
                 .isEqualTo(false);
     }
 
@@ -616,10 +616,10 @@ public class PageArtifactTest {
         assertThat(entry.get("pages").get("total").asInt()).isEqualTo(2);
         assertThat(entry.get("pages").get("pagination").get("type").asText()).isEqualTo("byteRanges");
         assertThat(entry.get("pages").get("pagination").get("ranges").size()).isEqualTo(2);
-        assertThat(entry.get("taskInput").get("pipeline").asText()).isEqualTo("tika");
+        assertThat(entry.get("fingerprint").get("pipeline").asText()).isEqualTo("tika");
         // False although the run has OCR on: this document was indexed without it, so that is what
         // paginated it, and that is what makes the entry stale when the file is re-indexed with OCR.
-        assertThat(entry.get("taskInput").get("ocr").asBoolean()).isFalse();
+        assertThat(entry.get("fingerprint").get("ocr").asBoolean()).isFalse();
         assertThat(entry.has("contentType")).isFalse();
         assertThat(entry.has("filename")).isFalse();
         assertThat(entry.has("complete")).isFalse();

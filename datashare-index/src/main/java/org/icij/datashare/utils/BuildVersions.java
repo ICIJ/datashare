@@ -6,7 +6,7 @@ import java.util.Objects;
 import java.util.Properties;
 
 /** Build versions of the code that renders artifact payloads, read once from a resource maven filters
- *  at build time. Artifacts record them in their taskInput, so skip-if-current sees a payload an
+ *  at build time. Artifacts record them in their fingerprint, so skip-if-current sees a payload an
  *  earlier release rendered as stale. */
 public class BuildVersions {
     // A filtered resource, not the jar manifest or META-INF/maven/.../pom.properties: those only exist
@@ -30,7 +30,7 @@ public class BuildVersions {
     }
 
     // Throws rather than degrading to "unknown": a null or an unfiltered "${project.version}" in a
-    // taskInput would silently freeze skip-if-current on every document.
+    // fingerprint would silently freeze skip-if-current on every document.
     private static String version(String name) {
         String version = VERSIONS.getProperty(name, "");
         if (!version.matches("\\d.*")) {

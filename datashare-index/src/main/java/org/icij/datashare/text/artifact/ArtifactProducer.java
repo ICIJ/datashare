@@ -124,7 +124,7 @@ public class ArtifactProducer {
         LOGGER.warn("{}: recording an empty '{}' entry so it is not parsed again", failure.getMessage(), type.token());
         try {
             record(context.project(), context.document(), type,
-                   ManifestEntry.empty(artifact.taskInput(context.document())));
+                   ManifestEntry.empty(artifact.fingerprint(context.document())));
             return true;
         } catch (IOException recordFailure) {
             LOGGER.error("failed to record artifact '{}' for document {}", type.token(), context.document().getId(),
@@ -167,7 +167,7 @@ public class ArtifactProducer {
         ManifestEntry existing = repository.get(project.getName(), document.getId(), type.token());
         // The document's own fingerprint, the one produce() records: comparing the run-level one here
         // would skip a document whose payload was made under a different per-document input.
-        if (existing == null || !existing.isCurrentFor(artifact.taskInput(document))) {
+        if (existing == null || !existing.isCurrentFor(artifact.fingerprint(document))) {
             return false;
         }
         // A terminal entry is not proof the payload survived a JVM death mid-swap or a failed restore.
@@ -177,6 +177,17 @@ public class ArtifactProducer {
                         document.getId());
             return false;
         }
+        migrateIfLegacy(project, document, type, existing);
         return true;
+    }
+
+    // An entry kept as current but read in the shape written before the taskInput -> fingerprint rename:
+    // rewrite it as it is, so the manifest migrates as runs go over it, without regenerating the payload.
+    // Its taskId is kept, since the run that made the bytes is still the old one.
+    private void migrateIfLegacy(Project project, Document document, ArtifactType type, ManifestEntry existing)
+            throws IOException {
+        if (existing.legacy()) {
+            repository.put(project.getName(), document.getId(), type.token(), existing);
+        }
     }
 }
