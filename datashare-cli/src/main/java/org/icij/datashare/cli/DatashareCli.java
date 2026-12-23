@@ -229,6 +229,7 @@ public class DatashareCli {
         DatashareCliOptions.temporalNamespaceOpt(parser);
         DatashareCliOptions.temporalAddressOpt(parser);
         DatashareCliOptions.statusAllowedNets(parser);
+        DatashareCliOptions.metricsPort(parser);
         DatashareCliOptions.maxHttpBodySize(parser);
         DatashareCliOptions.secureSessionCookie(parser);
         return parser;

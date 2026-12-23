@@ -65,6 +65,7 @@ public class WebApp {
         LOGGER.info("binding HTTP server to {}:{}", host, port);
         new BindableWebServer(host, maxBodyBytes).withThreadCount(10).withSelectThreads(2).withWebSocketThreads(1)
                                                  .configure(mode.createWebConfiguration()).start(port);
+        MetricsServer.startIfConfigured(mode);
 
         ScheduledExecutorService cleanupScheduler =
                 BatchDownloadApp.scheduleCleanup(mode.get(BatchDownloadCleaner.class));

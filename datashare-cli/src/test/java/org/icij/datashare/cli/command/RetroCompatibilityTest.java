@@ -144,6 +144,26 @@ public class RetroCompatibilityTest {
     }
 
     @Test
+    public void test_parity_metrics_port_is_unset_by_default() {
+        assertThat(parseLegacy("").containsKey("metricsPort")).isFalse();
+        assertThat(parseNew("app", "start").containsKey("metricsPort")).isFalse();
+        assertThat(parseNew("worker", "run").containsKey("metricsPort")).isFalse();
+    }
+
+    @Test
+    public void test_parity_metrics_port_app_start() {
+        Properties legacy = parseLegacy("--metricsPort", "9091");
+        assertThat(legacy.getProperty("metricsPort")).isEqualTo("9091");
+        assertPropertyEqual(legacy, parseNew("app", "start", "--metricsPort", "9091"), "metricsPort");
+    }
+
+    @Test
+    public void test_parity_metrics_port_worker_run() {
+        Properties legacy = parseLegacy("--metricsPort", "9091", "--mode", "TASK_WORKER");
+        assertPropertyEqual(legacy, parseNew("--metricsPort", "9091", "worker", "run"), "metricsPort");
+    }
+
+    @Test
     public void test_parity_defaults() {
         Properties legacy = parseLegacy("");
         Properties picocli = parseNew("app", "start");

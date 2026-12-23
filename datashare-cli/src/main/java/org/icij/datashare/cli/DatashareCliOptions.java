@@ -145,6 +145,7 @@ public final class DatashareCliOptions {
     public static final String SESSION_STORE_MAX_SIZE_OPT = "sessionStoreMaxSize";
     public static final String API_KEY_MAX_LIFETIME_OPT = "apiKeyMaxLifetime";
     public static final String STATUS_ALLOWED_NETS_OPT = "statusAllowedNets";
+    public static final String METRICS_PORT_OPT = "metricsPort";
     public static final String MAX_HTTP_BODY_SIZE_OPT = "maxHttpBodySize";
     public static final String SECURE_SESSION_COOKIE_OPT = "secureSessionCookie";
     public static final String SETTING_ABBR_OPT = "s";
@@ -921,6 +922,14 @@ public final class DatashareCliOptions {
         parser.acceptsAll(singletonList(STATUS_ALLOWED_NETS_OPT),
                           "Comma-separated CIDR list for unauthenticated access to /api/status").withRequiredArg()
               .ofType(String.class).defaultsTo(DEFAULT_STATUS_ALLOWED_NETS);
+    }
+
+    public static void metricsPort(OptionParser parser) {
+        parser.acceptsAll(singletonList(METRICS_PORT_OPT),
+                          "Port serving the Prometheus metrics of the process on /metrics, apart from the " +
+                          "application port (metrics are off when unset). The endpoint is not authenticated: " +
+                          "restrict who can reach this port at the network level").withRequiredArg()
+              .ofType(Integer.class);
     }
 
     public static void maxHttpBodySize(OptionParser parser) {
