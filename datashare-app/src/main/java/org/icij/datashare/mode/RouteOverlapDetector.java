@@ -19,8 +19,8 @@ import static net.codestory.http.constants.Methods.HEAD;
  * core resources and bound folders are recorded while they are added, then each extension route that matches
  * the same URLs as core routes or a bound folder is logged once.
  * <p>
- * Not recorded: lambda routes ({@code get(uri, ...)}, {@code post(uri, ...)}...), {@code url(...)} and
- * {@code include(...)}. Core routes are all resources today.
+ * Not recorded: lambda routes ({@code get(uri, ...)}, {@code post(uri, ...)}...) and {@code url(...)}.
+ * Core routes are all resources today.
  */
 public class RouteOverlapDetector {
     private static final Logger logger = LoggerFactory.getLogger(RouteOverlapDetector.class);
@@ -58,7 +58,7 @@ public class RouteOverlapDetector {
     /**
      * Same as fluent-http's UriParser.matches: each segment pair is equal or one of them is a parameter, and the
      * segment counts are equal unless the shorter pattern ends with a greedy parameter ({@code :path:}).
-     * Query strings are ignored, trailing slashes are not.
+     * A last parameter never matches an empty segment. Query strings are ignored, trailing slashes are not.
      */
     static boolean overlaps(String pattern, String otherPattern) {
         String[] segments = segments(pattern);
@@ -70,12 +70,17 @@ public class RouteOverlapDetector {
             return false;
         }
         for (int i = 0; i < shorter.length; i++) {
-            if (!segments[i].equals(otherSegments[i]) && !segments[i].startsWith(":") &&
-                !otherSegments[i].startsWith(":")) {
+            if (!segmentMatches(segments, otherSegments, i) && !segmentMatches(otherSegments, segments, i)) {
                 return false;
             }
         }
         return true;
+    }
+
+    /** A parameter matches any segment, except an empty one when it is the last segment of its pattern. */
+    private static boolean segmentMatches(String[] pattern, String[] otherPattern, int i) {
+        return pattern[i].equals(otherPattern[i]) ||
+               pattern[i].startsWith(":") && !(i == pattern.length - 1 && otherPattern[i].isEmpty());
     }
 
     private void recordCall(Method method, Object[] args) {
@@ -89,12 +94,13 @@ public class RouteOverlapDetector {
     }
 
     private void warnCoreOverlaps(Route extension) {
-        String overlaps = coreRoutes.stream().filter(core -> sameMethod(extension.httpMethod, core.httpMethod) &&
-                                                             overlaps(extension.pattern, core.pattern))
-                                    .map(core -> outcome(extension, core) + " core route " + core.describe())
-                                    .collect(joining(", "));
-        if (!overlaps.isEmpty()) {
-            logger.warn("extension route {} {}", extension.describe(), overlaps);
+        String overlappedCoreRoutes = coreRoutes.stream()
+                                                .filter(core -> sameMethod(extension.httpMethod, core.httpMethod) &&
+                                                                overlaps(extension.pattern, core.pattern))
+                                                .map(core -> outcome(extension, core) + " core route " +
+                                                             core.describe()).collect(joining(", "));
+        if (!overlappedCoreRoutes.isEmpty()) {
+            logger.warn("extension route {} {}", extension.describe(), overlappedCoreRoutes);
         }
     }
 
@@ -107,11 +113,18 @@ public class RouteOverlapDetector {
         }
     }
 
-    /** fluent-http keeps the last route added for the same method and pattern, otherwise it sorts them with UriParser. */
+    /**
+     * fluent-http keeps the last route added for the same method and pattern, otherwise it sorts them with UriParser.
+     * A GET and a HEAD route only compete for HEAD requests: the HEAD route never answers a GET request.
+     */
     private static String outcome(Route extension, Route core) {
-        if (extension.httpMethod.equals(core.httpMethod) && extension.pattern.equals(core.pattern)) {
-            return "replaces";
+        if (!extension.httpMethod.equals(core.httpMethod)) {
+            return "on HEAD requests " + order(extension, core);
         }
+        return extension.pattern.equals(core.pattern) ? "replaces" : order(extension, core);
+    }
+
+    private static String order(Route extension, Route core) {
         int order = new UriParser(extension.pattern).compareTo(new UriParser(core.pattern));
         return order < 0 ? "shadows" : order > 0 ? "is shadowed by" : "may shadow or be shadowed by (undefined order)";
     }

@@ -630,8 +630,8 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
         if (extensionLoader.extensionsDir != null) {
             try {
                 extensionLoader.load(cls -> {
-                    overlapDetector.warnOverlaps(cls);
                     routes.add(cls);
+                    overlapDetector.warnOverlaps(cls);
                 }, this::isEligibleForLoading);
                 extensionLoader.load(cls -> JsonObjectMapper.registerSubtypes(new NamedType(cls)), this::isJsonType);
                 get(PipelineRegistry.class).load(extensionLoader);
@@ -759,7 +759,8 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
         // plugins are static routes, served after every resource route: binding them first changes no precedence
         addPluginsConfiguration(recordedRoutes);
         // last: extensions win over an identical core route, and get the around-annotations (@Policy, @TaskPolicy)
-        // registered by the mode, since fluent-http captures them when a route is added
+        // registered by the mode, since fluent-http captures them when a route is added. Not through recordedRoutes:
+        // extensions are compared to the core routes, not recorded as core routes themselves
         addExtensionsConfiguration(routes, overlapDetector);
         return routes;
     }
