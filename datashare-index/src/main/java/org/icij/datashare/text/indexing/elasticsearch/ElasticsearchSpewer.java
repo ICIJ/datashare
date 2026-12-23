@@ -154,7 +154,14 @@ public class ElasticsearchSpewer extends Spewer {
             Document document = getDocument(doc, root, parent, (short) level);
             indexer.add(indexName, document);
             if (manifestRecorder != null) {
-                manifestRecorder.accept(document);
+                try {
+                    manifestRecorder.accept(document);
+                } catch (IOException e) {
+                    // The document is indexed; only its manifest entry failed. Propagating would skip the hand-off
+                    // below and, once the streaming coordinator rethrows it, count the whole container as failed.
+                    // The manifest is derived: a later ARTIFACT run rebuilds it.
+                    logger.error("failed to record artifact manifest for {}", document.getId(), e);
+                }
             }
             onIndexed.accept(document);
         }

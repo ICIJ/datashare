@@ -29,7 +29,8 @@ public class ArtifactProducer {
 
     public boolean run(List<Artifact> artifacts, ArtifactContext context, boolean force) {
         // reduce (not allMatch): allMatch short-circuits on the first false, which would skip
-        // producing sibling types once one fails; every type must get its turn.
+        // producing sibling types once one fails; every type gets its turn after a handled failure.
+        // A RuntimeException is a bug: it propagates and the stage counts the document failed.
         return dedupeByType(artifacts).values().stream().map(artifact -> produce(artifact, context, force))
                                       .reduce(true, Boolean::logicalAnd);
     }
