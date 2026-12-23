@@ -8,6 +8,10 @@ import com.google.inject.*;
 import com.google.inject.Module;
 import com.google.inject.assistedinject.FactoryModuleBuilder;
 import com.google.inject.multibindings.Multibinder;
+import io.micrometer.core.instrument.binder.jvm.JvmMemoryMetrics;
+import io.micrometer.core.instrument.binder.jvm.JvmThreadMetrics;
+import io.micrometer.core.instrument.binder.system.ProcessorMetrics;
+import io.micrometer.core.instrument.binder.system.UptimeMetrics;
 import io.micrometer.prometheus.PrometheusConfig;
 import io.micrometer.prometheus.PrometheusMeterRegistry;
 import java.util.concurrent.TimeUnit;
@@ -270,7 +274,8 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
         bind(PropertiesProvider.class).toInstance(propertiesProvider);
         bind(StatusCidrFilter.class).asEagerSingleton();
         if (getMetricsPort().isPresent()) {
-            bind(PrometheusMeterRegistry.class).toInstance(new PrometheusMeterRegistry(PrometheusConfig.DEFAULT));
+            PrometheusMeterRegistry registry = buildPrometheusMeterRegistry();
+            bind(PrometheusMeterRegistry.class).toInstance(registry);
         }
         install(new FactoryModuleBuilder().build(DatashareTaskFactory.class));
 
@@ -296,6 +301,19 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
         }
         bind(PipelineExecutor.class).to(
                 batchQueueType == TEMPORAL ? TemporalPipelineExecutor.class : QueuePipelineExecutor.class);
+    }
+
+    private static PrometheusMeterRegistry buildPrometheusMeterRegistry() {
+        PrometheusMeterRegistry registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+        JvmMemoryMetrics memoryMetrics = new JvmMemoryMetrics();
+        memoryMetrics.bindTo(registry);
+        JvmThreadMetrics threadMetrics = new JvmThreadMetrics();
+        threadMetrics.bindTo(registry);
+        ProcessorMetrics processorMetrics = new ProcessorMetrics();
+        processorMetrics.bindTo(registry);
+        UptimeMetrics uptimeMetrics = new UptimeMetrics();
+        uptimeMetrics.bindTo(registry);
+        return registry;
     }
 
     @Provides
