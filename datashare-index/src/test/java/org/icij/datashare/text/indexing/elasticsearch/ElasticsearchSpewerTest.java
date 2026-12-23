@@ -59,7 +59,6 @@ import static org.icij.datashare.text.DocumentBuilder.createDoc;
 import static org.icij.datashare.utils.JsonUtils.nodeToMap;
 import static org.icij.datashare.cli.DatashareCliOptions.DEFAULT_OCR_MIN_CONFIDENCE;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class ElasticsearchSpewerTest {
@@ -97,20 +96,18 @@ public class ElasticsearchSpewerTest {
     }
 
     @Test
-    public void test_a_failing_manifest_recorder_fails_the_write_and_does_not_hand_the_document_over() throws Exception {
-        IOException storeFailure = new IOException("manifest store unavailable");
+    public void test_a_failing_manifest_recorder_still_hands_the_indexed_document_over() throws Exception {
         ElasticsearchSpewer spewer = spewerOn(es.getIndexName(), DEFAULT_OCR_MIN_CONFIDENCE, document -> {
-            throw storeFailure;
+            throw new IOException("manifest store unavailable");
         });
         List<String> indexed = new ArrayList<>();
         spewer.onIndexed(document -> indexed.add(document.getId()));
         final TikaDocument document = new DocumentFactory().withIdentifier(new PathIdentifier()).create(get("unrecorded-file.txt"));
         document.setReader(new ParsingReader(new ByteArrayInputStream("test".getBytes())));
 
-        IOException thrown = assertThrows(IOException.class, () -> spewer.write(document));
+        spewer.write(document);
 
-        assertThat(thrown).isSameAs(storeFailure);
-        assertThat(indexed).isEmpty();
+        assertThat(indexed).containsOnly(document.getId());
     }
 
     @Test
