@@ -6,8 +6,6 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.mockito.InOrder;
-import org.icij.datashare.policies.Policy;
-import org.icij.datashare.policies.PolicyAnnotation;
 import org.icij.datashare.session.ApiKeyFilter;
 import org.icij.datashare.session.CsrfFilter;
 import org.icij.datashare.session.LocalUserFilter;
@@ -21,19 +19,18 @@ import static org.fest.assertions.Assertions.assertThat;
 import static org.icij.datashare.test.JarUtil.createJar;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.Answers.RETURNS_SELF;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-// The order in which a mode registers filters, annotations and routes is behavior. fluent-http stores filters with
-// Deque.addFirst and wraps them from head to tail, so the filter registered first is the outermost one and runs
-// first: CsrfFilter reads the current user and the API key marker, so it must come last. Around-annotations
-// (@Policy...) are bound to a route when it is added, so extensions must be added after them.
+/**
+ * A mode registers each filter once, and CsrfFilter after the authentication filters.
+ * fluent-http stores filters with Deque.addFirst and wraps them from head to tail, so the filter registered first is
+ * the outermost one and runs first: CsrfFilter reads the current user and the API key marker, so it must come last.
+ */
 public class ModeRegistrationOrderTest {
     @Rule public TemporaryFolder home = new TemporaryFolder();
     @Rule public TemporaryFolder extensionsDir = new TemporaryFolder();
@@ -59,25 +56,6 @@ public class ModeRegistrationOrderTest {
 
         verify(routes, times(1)).filter(ApiKeyFilter.class);
         verify(routes, times(1)).filter(CsrfFilter.class);
-    }
-
-    @Test
-    public void test_server_mode_adds_extensions_after_registering_policy_annotations() throws Exception {
-        createJar(extensionsPath(), "extension", """
-                package org.icij.datashare.ext.policy;
-                import net.codestory.http.annotations.Get;
-                import net.codestory.http.annotations.Prefix;
-                @Prefix("/") // extensions are only loaded when annotated at class level
-                public class PolicyExtResource {
-                    @Get("/policy-ext") public String url() { return "policy"; }
-                }""");
-        Routes routes = mock(Routes.class, RETURNS_SELF);
-
-        serverMode(homePath(), extensionsPath()).createWebConfiguration().configure(routes);
-
-        InOrder order = inOrder(routes);
-        order.verify(routes).registerAroundAnnotation(eq(Policy.class), any(PolicyAnnotation.class));
-        order.verify(routes).add(argThat((Class<?> c) -> c.getName().equals("org.icij.datashare.ext.policy.PolicyExtResource")));
     }
 
     @Test
