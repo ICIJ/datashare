@@ -3,12 +3,15 @@ package org.icij.datashare;
 import io.micrometer.prometheus.PrometheusConfig;
 import io.micrometer.prometheus.PrometheusMeterRegistry;
 import net.codestory.rest.FluentRestTest;
+import org.icij.datashare.session.AllowedNetworks;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import java.io.IOException;
 import java.net.ConnectException;
+import java.util.Map;
 import static org.fest.assertions.Assertions.assertThat;
+import static org.icij.datashare.cli.DatashareCliOptions.STATUS_ALLOWED_NETS_OPT;
 import static org.junit.Assert.assertThrows;
 
 public class MetricsServerTest implements FluentRestTest {
@@ -22,7 +25,7 @@ public class MetricsServerTest implements FluentRestTest {
 
     @Before
     public void setUp() throws IOException {
-        server = MetricsServer.start(registry, "localhost", 0);
+        server = MetricsServer.start(registry, "localhost", 0, new AllowedNetworks(new PropertiesProvider()));
     }
 
     @After
@@ -51,10 +54,22 @@ public class MetricsServerTest implements FluentRestTest {
     }
 
     @Test(timeout = 10000)
+    public void test_get_metrics_is_forbidden_from_outside_the_allowed_networks() throws IOException {
+        server.close();
+        server = MetricsServer.start(registry, "localhost", 0, allowedNetworksExcludingLocalhost());
+
+        get("/metrics").should().respond(403);
+    }
+
+    @Test(timeout = 10000)
     public void test_closed_server_stops_listening() {
         server.close();
 
         RuntimeException scrapeFailure = assertThrows(RuntimeException.class, () -> get("/metrics").response());
         assertThat(scrapeFailure.getCause()).isInstanceOf(ConnectException.class);
+    }
+
+    private static AllowedNetworks allowedNetworksExcludingLocalhost() {
+        return new AllowedNetworks(new PropertiesProvider(Map.of(STATUS_ALLOWED_NETS_OPT, "10.0.0.0/8")));
     }
 }
