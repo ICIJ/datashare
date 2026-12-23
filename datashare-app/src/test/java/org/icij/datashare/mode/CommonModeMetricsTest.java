@@ -2,6 +2,8 @@ package org.icij.datashare.mode;
 
 import com.google.inject.ConfigurationException;
 import io.micrometer.prometheus.PrometheusMeterRegistry;
+import net.codestory.http.routes.Routes;
+import org.icij.datashare.asyncsearch.SearchMetricsFilter;
 import org.junit.Test;
 import java.util.HashMap;
 import java.util.Map;
@@ -9,6 +11,11 @@ import java.util.Optional;
 import static org.fest.assertions.Assertions.assertThat;
 import static org.icij.datashare.EnvUtils.resolveUri;
 import static org.junit.Assert.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /** Metrics, and the Prometheus registry behind them, only exist when a metrics port is configured. */
 public class CommonModeMetricsTest {
@@ -34,6 +41,24 @@ public class CommonModeMetricsTest {
         CommonMode mode = localMode(Map.of("metricsPort", "9091"));
 
         assertThat(mode.get(PrometheusMeterRegistry.class)).isSameAs(mode.get(PrometheusMeterRegistry.class));
+    }
+
+    @Test
+    public void test_search_metrics_filter_is_installed_once_when_a_metrics_port_is_set() {
+        assertSearchMetricsFilters(localMode(Map.of("metricsPort", "9091")), 1);
+    }
+
+    @Test
+    public void test_search_metrics_filter_is_not_installed_without_a_metrics_port() {
+        assertSearchMetricsFilters(localMode(new HashMap<>()), 0);
+    }
+
+    private static void assertSearchMetricsFilters(CommonMode mode, int expected) {
+        Routes routes = mock(Routes.class, RETURNS_SELF);
+
+        mode.createWebConfiguration().configure(routes);
+
+        verify(routes, times(expected)).filter(any(SearchMetricsFilter.class));
     }
 
     private static CommonMode localMode(Map<String, String> extraProperties) {

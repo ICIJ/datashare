@@ -27,7 +27,11 @@ import org.icij.datashare.PropertiesProvider;
 import org.icij.datashare.Repository;
 import org.icij.datashare.asyncsearch.AsyncSearchStore;
 import org.icij.datashare.asyncsearch.MemoryAsyncSearchStore;
+import org.icij.datashare.asyncsearch.MemoryRunningSearches;
 import org.icij.datashare.asyncsearch.RedisAsyncSearchStore;
+import org.icij.datashare.asyncsearch.RedisRunningSearches;
+import org.icij.datashare.asyncsearch.RunningSearches;
+import org.icij.datashare.asyncsearch.SearchMetricsFilter;
 import org.icij.datashare.asynctasks.*;
 import org.icij.datashare.asynctasks.pipeline.PipelineWorkflowImpl;
 import org.icij.datashare.asynctasks.temporal.TemporalInterlocutor;
@@ -455,6 +459,15 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
 
     @Provides
     @Singleton
+    RunningSearches provideRunningSearches(final PropertiesProvider propertiesProvider) {
+        return switch (getQueueType(propertiesProvider, QUEUE_TYPE_OPT, DEFAULT_QUEUE_TYPE)) {
+            case MEMORY -> new MemoryRunningSearches();
+            case REDIS, AMQP, TEMPORAL -> new RedisRunningSearches(get(RedissonClient.class));
+        };
+    }
+
+    @Provides
+    @Singleton
     Authorizer provideAuthorizer(CasbinRuleAdapter adapter, Provider<RedissonClient> redissonProvider) throws
             IOException {
         if (QueueType.REDIS.name().equals(propertiesProvider.get(BUS_TYPE_OPT).orElse(null))) {
@@ -629,7 +642,16 @@ public abstract class CommonMode extends AbstractModule implements Closeable {
     }
 
     public Configuration createWebConfiguration() {
-        return routes -> addModeConfiguration(defaultRoutes(addCorsFilter(routes, propertiesProvider)));
+        return routes -> addModeConfiguration(
+                defaultRoutes(addCorsFilter(addMetricsFilter(routes), propertiesProvider)));
+    }
+
+    // Not in addModeConfiguration, which runs twice: every search would be counted twice.
+    private Routes addMetricsFilter(Routes routes) {
+        if (getMetricsPort().isPresent()) {
+            routes.filter(get(SearchMetricsFilter.class));
+        }
+        return routes;
     }
 
     public Routes addCorsFilter(Routes routes, PropertiesProvider provider) {
