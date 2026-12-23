@@ -30,20 +30,15 @@ is never silent, and that the outcome does not depend on which core resource was
 
 ## Design
 
-- `CommonMode.defaultRoutes`: register default + mode routes through the recording proxy, then
-  `addExtensionsConfiguration`, so extensions are added last (last added wins on identical keys).
-  Plugins (`bind`, static routes) and filters keep their place.
-- Extension resource classes are the ones `ExtensionLoader.load` hands to `routes::add`; collect them
-  there as well.
-- Overlap: same HTTP method, same segment count, and each segment pair is equal or at least one is a
-  `:param`. Prefix applied before comparing. Exact duplicates (including `:id` vs `:taskId`) and
-  shadowing get the same WARN; the message may say which one it is.
-- Core routes are all class-based today (no lambda `get(pattern, ...)` routes in modes); lambda routes
-  are not detected, which is acceptable.
-
-## Left to the builder
-
-- Proxy vs small hand-written recorder, and where the comparison helper lives.
-- Exact wording of the WARN.
-- Test: extend `CommonModeWebExtensionTest` (or a sibling) with an extension declaring `@Get("/version")`
-  (override, extension now wins) and one shadowing a mode route; assert the response and the WARN.
+- `CommonMode.defaultRoutes`: register default routes, mode routes and the plugins folder through the
+  recording proxy, then the extensions, so they are added last (last added wins on identical keys) and get
+  the `@Policy` / `@TaskPolicy` checks registered by the mode.
+- Each extension class is compared right after it is added, so a rejected extension is not reported.
+- Overlap: some URL matches both patterns according to fluent-http's own `UriParser`, for the same HTTP
+  method. A GET route also answers HEAD requests, so GET and HEAD routes are compared too.
+- The WARN says who answers: only an identical pattern is replaced. Otherwise `UriParser.compareTo` decides
+  between "shadows" and "is shadowed by". Patterns it ranks equal, like `:id` and `:taskId`, have an
+  undefined order, so an extension must reuse the exact core pattern to override it.
+- The WARN also says when the core route has an access policy that the extension route lacks.
+- An extension GET or HEAD route matching files of the plugins folder gets its own WARN.
+- Core routes are all class-based today; lambda routes are not detected, which is acceptable.

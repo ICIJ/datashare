@@ -7,6 +7,8 @@ import net.codestory.http.annotations.Prefix;
 import net.codestory.http.routes.Routes;
 import org.junit.Rule;
 import org.junit.Test;
+import org.icij.datashare.policies.Policy;
+import org.icij.datashare.policies.Role;
 import org.icij.datashare.test.LogbackCapturingRule;
 
 import java.io.File;
@@ -75,6 +77,19 @@ public class RouteOverlapDetectorTest {
         @Get("/:path:") public String get(String path) { return path; }
     }
 
+    public static class CorePolicyResource {
+        @Policy(role = Role.PROJECT_ADMIN) @Get("/api/policy/:id") public String get(String id) { return id; }
+    }
+
+    public static class ExtWithoutPolicyResource {
+        @Get("/api/policy/:id") public String get(String id) { return id; }
+    }
+
+    @Policy(role = Role.PROJECT_ADMIN)
+    public static class ExtWithPolicyResource {
+        @Get("/api/policy/:id") public String get(String id) { return id; }
+    }
+
     @Test
     public void test_patterns_matching_the_same_urls_overlap() {
         assertOverlap("/version", "/version");
@@ -135,6 +150,26 @@ public class RouteOverlapDetectorTest {
 
         assertThat(warnings()).containsOnly(warning("GET /api/core/:coreId", ExtRenamedResource.class,
                 "may shadow or be shadowed by (undefined order)", "GET /api/core/:id", CoreResource.class));
+    }
+
+    @Test
+    public void test_says_when_extension_route_lacks_the_access_policy_of_the_core_route() {
+        detector.record(mock(Routes.class)).add(CorePolicyResource.class);
+
+        detector.warnOverlaps(ExtWithoutPolicyResource.class);
+
+        assertThat(warnings()).containsOnly(warning("GET /api/policy/:id", ExtWithoutPolicyResource.class,
+                "replaces", "GET /api/policy/:id", CorePolicyResource.class) + " whose access policy it lacks");
+    }
+
+    @Test
+    public void test_does_not_mention_the_access_policy_when_extension_route_has_one() {
+        detector.record(mock(Routes.class)).add(CorePolicyResource.class);
+
+        detector.warnOverlaps(ExtWithPolicyResource.class);
+
+        assertThat(warnings()).containsOnly(warning("GET /api/policy/:id", ExtWithPolicyResource.class,
+                "replaces", "GET /api/policy/:id", CorePolicyResource.class));
     }
 
     @Test
@@ -205,7 +240,7 @@ public class RouteOverlapDetectorTest {
         detector.warnOverlaps(ExtUnderPluginsResource.class);
 
         assertThat(warnings()).containsOnly("extension route GET /plugins/my-plugin/:file (" +
-                ExtUnderPluginsResource.class.getName() + ") hides the files served under /plugins");
+                ExtUnderPluginsResource.class.getName() + ") hides the files it matches under /plugins");
     }
 
     @Test
@@ -215,7 +250,7 @@ public class RouteOverlapDetectorTest {
         detector.warnOverlaps(ExtGreedyResource.class);
 
         assertThat(warnings()).containsOnly("extension route GET /:path: (" +
-                ExtGreedyResource.class.getName() + ") hides the files served under /plugins");
+                ExtGreedyResource.class.getName() + ") hides the files it matches under /plugins");
     }
 
     @Test
