@@ -7,11 +7,12 @@ import org.icij.datashare.test.LogbackCapturingRule;
 import org.icij.datashare.web.testhelpers.AbstractProdWebServerTest;
 
 import java.util.Arrays;
+import java.util.List;
 
 import static java.lang.String.format;
 import static java.util.stream.Collectors.joining;
 import static org.fest.assertions.Assertions.assertThat;
-import static org.icij.datashare.mode.ModeFixtures.localModeProperties;
+import static org.icij.datashare.mode.ModeFixtures.localMode;
 import static org.icij.datashare.test.JarUtil.createJar;
 
 /** An extension route identical to a core route is served instead of it, and the replacement is logged. */
@@ -45,9 +46,9 @@ public class CommonModeExtensionRoutesTest extends AbstractProdWebServerTest {
 
     /** The warning also lists the other core routes the extension route overlaps, which change with the core. */
     private void assertReplacementLogged(String extensionRoute, String coreRoute) {
-        assertThat(logback.logs(RouteOverlapDetector.class)).hasSize(1);
-        assertThat(logback.logs(RouteOverlapDetector.class).get(0)).startsWith("extension route " + extensionRoute + " ")
-                                                                   .contains("replaces core route " + coreRoute);
+        List<String> warnings = logback.logs(RouteOverlapDetector.class);
+        assertThat(warnings).hasSize(1);
+        assertThat(warnings.get(0)).startsWith("extension route " + extensionRoute + " ").contains("replaces core route " + coreRoute);
     }
 
     /** Builds an extension jar with one GET route answering "from extension", then starts LOCAL mode with it. */
@@ -62,7 +63,7 @@ public class CommonModeExtensionRoutesTest extends AbstractProdWebServerTest {
                 public class %s {
                     @Get("%s") public String get(%s) { return "from extension"; }
                 }""", packageName, className, getPath, pathParams));
-        configure(CommonMode.create(localModeProperties(extensionsDir.getRoot().toString())).createWebConfiguration());
+        configure(localMode(extensionsDir.getRoot().toString()).createWebConfiguration());
         waitForDatashare();
     }
 }

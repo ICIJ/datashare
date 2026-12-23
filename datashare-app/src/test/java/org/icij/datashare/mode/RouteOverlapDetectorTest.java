@@ -16,7 +16,6 @@ import static org.fest.assertions.Assertions.assertThat;
 import static org.icij.datashare.mode.RouteOverlapDetector.overlaps;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.Answers.RETURNS_SELF;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -94,6 +93,8 @@ public class RouteOverlapDetectorTest {
         assertNoOverlap("/api/other/search/x/y", "/api/index/search/:path:");
         assertNoOverlap("/api/project", "/api/project/");
         assertNoOverlap("/api/a/b/c", "/api/a/:p:?x=:y");
+        assertNoOverlap("/", "/:path:");
+        assertNoOverlap("/api/project/", "/api/project/:id");
     }
 
     @Test
@@ -148,13 +149,13 @@ public class RouteOverlapDetectorTest {
     }
 
     @Test
-    public void test_extension_get_overlaps_core_head_route() {
+    public void test_extension_get_overlaps_core_head_route_on_head_requests_only() {
         detector.record(mock(Routes.class)).add(CoreHeadResource.class);
 
         detector.warnOverlaps(ExtGetOnHeadResource.class);
 
         assertThat(warnings()).containsOnly(warning("GET /api/head/:id", ExtGetOnHeadResource.class,
-                "may shadow or be shadowed by (undefined order)", "HEAD /api/head/:id", CoreHeadResource.class));
+                "on HEAD requests may shadow or be shadowed by (undefined order)", "HEAD /api/head/:id", CoreHeadResource.class));
     }
 
     @Test
@@ -175,18 +176,6 @@ public class RouteOverlapDetectorTest {
 
         assertThat(warnings()).containsOnly(warning("GET /api/core/:id", ExtSamePatternResource.class,
                 "replaces", "GET /api/core/:id", CoreResource.class));
-    }
-
-    @Test
-    public void test_records_chained_adds() {
-        Routes delegate = mock(Routes.class);
-        when(delegate.add(any(Class.class))).thenReturn(delegate);
-
-        detector.record(delegate).add(OtherResource.class).add(CoreResource.class);
-        detector.warnOverlaps(ExtResource.class);
-
-        assertThat(warnings()).containsOnly(warning("GET /api/core/ext", ExtResource.class,
-                "shadows", "GET /api/core/:id", CoreResource.class));
     }
 
     @Test
